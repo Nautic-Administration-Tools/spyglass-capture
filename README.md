@@ -41,7 +41,7 @@ You need Windows 10 or 11, 64-bit.
 2. Run it. It installs for your account only and needs no administrator rights. It asks whether Spyglass should start when Windows starts.
 3. Press **Print Screen**, or start **Spyglass Capture** from the Start menu, in the folder **Nautic Administration Tools**.
 
-The programs are not signed yet, so Windows SmartScreen can warn about an unknown publisher. Compare the file with `SHA256SUMS.txt` of the release before you choose **More info → Run anyway**:
+The programs are not signed yet, so Windows SmartScreen can warn about an unknown publisher. Compare the file with `SHA256SUMS.txt` of the release before you choose **More info → Run anyway**. On a computer of your work that choice can be missing. Then only your IT department can allow the file.
 
 ```powershell
 Get-FileHash .\Spyglass-Capture-Setup.exe
@@ -72,6 +72,10 @@ Teams and other programs do not tell the others that Spyglass records. Tell them
 ## Privacy
 
 Spyglass sends no usage data and does not look for updates. Nothing leaves your computer until you choose Share.
+
+## Code signing policy
+
+The releases are not signed yet. We are preparing an application to SignPath Foundation for that. The [code signing policy](docs/code-signing.md) says what will be signed, who approves it and how the program treats your data.
 
 ## Other platforms
 

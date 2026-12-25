@@ -2,6 +2,13 @@
 
 Spyglass Capture is in alpha. Every release can contain changes that break something.
 
+## 0.4.1 alpha
+
+Not released yet.
+
+- The recorder and the plugin worker show their name and version in the file properties.
+- Releases can be signed once SignPath Foundation accepts the project. See the [code signing policy](docs/code-signing.md).
+
 ## 0.4.0 alpha
 
 The first public release, as part of Nautic Administration Tools (NAT).

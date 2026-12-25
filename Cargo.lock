@@ -3830,7 +3830,7 @@ checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 
 [[package]]
 name = "spyglass-app"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "anyhow",
  "eframe",
@@ -3852,7 +3852,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-core"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "anyhow",
  "directories",
@@ -3864,7 +3864,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-editor"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -3876,7 +3876,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-platform"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "anyhow",
  "image",
@@ -3888,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-plugin-client"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "spyglass-core",
  "windows-sys 0.61.2",
@@ -3896,7 +3896,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-plugin-worker"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "spyglass-core",
  "spyglass-plugin-client",
@@ -3904,23 +3904,25 @@ dependencies = [
  "tempfile",
  "wasmi",
  "wat",
+ "winresource",
  "zip",
 ]
 
 [[package]]
 name = "spyglass-recorder"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "anyhow",
  "serde_json",
  "spyglass-core",
  "spyglass-platform",
  "tempfile",
+ "winresource",
 ]
 
 [[package]]
 name = "spyglass-render"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "cosmic-text",
  "image",
@@ -3930,7 +3932,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-resident"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "ab_glyph",
  "accesskit",
@@ -3953,7 +3955,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-share"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3977,7 +3979,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-ui-model"
-version = "0.4.0-alpha"
+version = "0.4.1-alpha"
 dependencies = [
  "anyhow",
  "serde",

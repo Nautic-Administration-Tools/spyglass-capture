@@ -11,6 +11,9 @@ spyglass-plugin-client = { path = "../spyglass-plugin-client" }
 # No WASI, no text format and no 64-bit memories: every feature here is attack surface.
 wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "auto-dispatch"] }
 
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1"
+
 [dev-dependencies]
 spyglass-core.workspace = true
 wat = "1"

@@ -23,7 +23,7 @@ Release 0.3.1 made recording fast: videos on the graphics card with a setting to
 
 ## Status
 
-Version 0.4.0-alpha, in development. It waits for its first live run.
+Version 0.4.1-alpha, in development. 0.4.0-alpha is released and waits for its first live run. The release workflow can sign through SignPath, but that waits for their approval of the project: see `docs/signing-setup.md`.
 
 | Part | State |
 |---|---|

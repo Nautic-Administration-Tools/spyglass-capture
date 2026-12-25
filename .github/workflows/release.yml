@@ -1,37 +1,112 @@
+# A tag `v<version>` makes a release. Started by hand it does everything except publishing.
+# Signing is on when the repository variable SIGNPATH_ORGANIZATION is set. See docs/signing-setup.md.
 name: Release
 on:
   push: {tags: ["v*"]}
+  workflow_dispatch:
+    inputs:
+      policy:
+        description: Signing policy for this trial, such as test-signing. Empty is unsigned.
+        required: false
 permissions:
   contents: read
 jobs:
   test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo test --workspace --locked --no-fail-fast
   build:
     runs-on: windows-latest
     defaults:
       run: {shell: pwsh}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      programs: ${{ steps.programs.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
-      - name: The tag is the version in Cargo.toml
+      - uses: actions/checkout@v7
+      - name: Read the version, which a tag must repeat
+        id: version
         run: |
           $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is not v$version" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is not v$version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
       # The list of licences reads every library, also those that the build does not need.
       - run: cargo fetch --locked
-      - run: scripts\package.ps1
-      - uses: actions/upload-artifact@v4
+      - run: scripts\package.ps1 -Step Programs
+      - uses: actions/upload-artifact@v7
+        id: programs
+        with:
+          name: programs
+          path: target/package/Spyglass-Capture-${{ steps.version.outputs.version }}-Windows
+          if-no-files-found: error
+          retention-days: 5
+  # After the tests, so that nobody approves the signing of a release that fails them.
+  pack:
+    needs: [test, build]
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run: {shell: pwsh}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      POLICY: ${{ vars.SIGNPATH_ORGANIZATION && (github.ref_type == 'tag' && 'release-signing' || inputs.policy) || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: env.POLICY == ''
+        with:
+          name: programs
+          path: target/package/Spyglass-Capture-${{ env.VERSION }}-Windows
+      # Every request waits up to two hours for the approval of a person in SignPath.
+      - name: Sign the programs
+        if: env.POLICY != ''
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION }}
+          project-slug: spyglass-capture
+          signing-policy-slug: ${{ env.POLICY }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ needs.build.outputs.programs }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: target/package/Spyglass-Capture-${{ env.VERSION }}-Windows
+      - run: scripts\package.ps1 -Step Installer
+      - uses: actions/upload-artifact@v7
+        if: env.POLICY != ''
+        id: installer
+        with: {name: installer, path: dist/release/Spyglass-Capture-Setup.exe, if-no-files-found: error, retention-days: 5}
+      - name: Sign the installer
+        if: env.POLICY != ''
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION }}
+          project-slug: spyglass-capture
+          signing-policy-slug: ${{ env.POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: dist/release
+      - name: Check the signatures
+        if: env.POLICY != ''
+        run: scripts\check-signatures.ps1 -Trusted:($env:POLICY -eq 'release-signing')
+      - run: scripts\package.ps1 -Step Finish
+      - uses: actions/upload-artifact@v7
         with: {name: release, path: dist/release, if-no-files-found: error}
   publish:
-    needs: [test, build]
+    if: github.ref_type == 'tag'
+    needs: pack
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: {name: release, path: release}
       - run: cd release && sha256sum -c SHA256SUMS.txt
       - name: Publish as a prerelease

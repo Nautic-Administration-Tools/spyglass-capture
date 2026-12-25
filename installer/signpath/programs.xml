@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round one: our own programs. Only files with our name and the version of the release are signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Spyglass Capture" product-version="${version}">
+      <include path="spyglass.exe" />
+      <include path="spyglass-studio.exe" />
+      <include path="spyglass-recorder.exe" />
+      <include path="spyglass-plugin-worker.exe" />
+      <for-each>
+        <authenticode-sign description="Spyglass Capture" description-url="https://github.com/Nautic-Administration-Tools/spyglass-capture" />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

@@ -5,6 +5,6 @@
 
 **Portable:** extract `Spyglass-Capture-Portable.zip` into a folder that you can write to.
 
-You need Windows 10 or 11, 64-bit. The programs are not signed yet, so Windows can warn about an unknown publisher. Compare your download with `SHA256SUMS.txt` first.
+You need Windows 10 or 11, 64-bit. The programs are not signed yet, so Windows can warn about an unknown publisher, and a computer of your work can refuse them. Compare your download with `SHA256SUMS.txt` first. See the [code signing policy](https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/docs/code-signing.md).
 
 Not tried yet: real microphones, Teams calls and several monitors. See the [changelog](https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/CHANGELOG.md) for what is new and the [user guide](https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/docs/user-guide.md) to begin.
