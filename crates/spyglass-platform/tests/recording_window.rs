@@ -34,6 +34,11 @@ fn pump() {
 
 #[test]
 fn the_colour_of_our_own_window_arrives() {
+    // Windows gives no picture of a window on the servers of GitHub, which have no real desktop.
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        eprintln!("skipped: no desktop here");
+        return;
+    }
     let _ = spyglass_platform::enable_high_dpi();
     prepare_recording().unwrap();
     // SAFETY: a class and a window of this thread, destroyed below. The brush is given to the class.

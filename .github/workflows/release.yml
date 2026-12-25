@@ -2,9 +2,14 @@ name: Release
 on:
   push: {tags: ["v*"]}
 permissions:
-  contents: write
+  contents: read
 jobs:
-  windows:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace --locked --no-fail-fast
+  build:
     runs-on: windows-latest
     defaults:
       run: {shell: pwsh}
@@ -14,10 +19,20 @@ jobs:
         run: |
           $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is not v$version" }
-      - run: cargo test --workspace --locked
       - run: scripts\package.ps1
+      - uses: actions/upload-artifact@v4
+        with: {name: release, path: dist/release, if-no-files-found: error}
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: release, path: release}
+      - run: cd release && sha256sum -c SHA256SUMS.txt
       - name: Publish as a prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create $env:GITHUB_REF_NAME --prerelease --verify-tag --title "Spyglass Capture $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file .github/release.md (Get-Item dist\release\*).FullName
+        run: gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag --title "Spyglass Capture ${GITHUB_REF_NAME#v}" --notes-file .github/release.md release/*
