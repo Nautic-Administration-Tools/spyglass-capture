@@ -109,7 +109,10 @@ fn without_a_capture_the_canvas_is_empty_and_the_history_is_below() {
     stage.wait_for("You can also drop a picture here.");
     stage.settle();
     assert!(stage.has("Take a new capture") && stage.has("Open file"));
-    assert!(!stage.has("Or choose one below.") && !stage.has("Recent captures"));
+    // Until the history is read, it may still have captures.
+    stage.until("no captures", |s| {
+        !s.has("Or choose one below.") && !s.has("Recent captures")
+    });
 
     let (world, ..) = filled();
     let mut stage = world.open(Workspace::empty());
