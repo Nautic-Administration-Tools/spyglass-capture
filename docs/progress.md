@@ -2,9 +2,13 @@
 
 ## Resume here
 
-Release 0.3.1 is `dist/Spyglass-Capture-0.3.1-Windows.zip`. It makes recording fast: videos on the graphics card with a setting to turn that off, a start right after the countdown, and an index written in place. Release 0.3.0 added audio recording of several sources at once, keys for the recordings, starting with Windows, and finished recordings that players can skip through. Release 0.2.0 brought the editor arranged like Snagit's and video.
+Version 0.4.0-alpha is the first public release, at https://github.com/Nautic-Administration-Tools/spyglass-capture. It adds a Windows installer for one user, without administrator rights, that asks about starting with Windows. `scripts/package.ps1` makes it in `dist/release`, and pushing a version tag publishes it. The shipped programs no longer need the Visual C++ runtime and no longer hold the path of the build folder.
+
+Release 0.3.1 made recording fast: videos on the graphics card with a setting to turn that off, a start right after the countdown, and an index written in place. Release 0.3.0 added audio recording of several sources at once, keys for the recordings, starting with Windows, and finished recordings that players can skip through. Release 0.2.0 brought the editor arranged like Snagit's and video.
 
 **Tried with real Windows parts, without recording the owner:** the packaged recorder with a program that does not exist (a silent file), its list of devices and programs (counted only), and the sound of a small test program through process loopback (3 runs; the first failed because the test did not wait for the sound).
+
+**Tried with the installer on 25 December 2026 (Windows 11):** a first setup, updates with both answers and without one, and an uninstall. The start at sign-in, the setting, the Start menu and the program folder were right after each step, and settings stayed after the uninstall. The pages were inspected in pictures. Not tried: an update or uninstall while Spyglass runs or records (only covered by tests of the parts), a computer without developer tools, and Windows 10.
 
 **Never tried live:** all windows, keys and the tray; recording a real screen, real speakers, a real microphone or Teams; a headset plugged in during a recording; starting with Windows; playing the files in the Windows player.
 
@@ -19,7 +23,7 @@ Release 0.3.1 is `dist/Spyglass-Capture-0.3.1-Windows.zip`. It makes recording f
 
 ## Status
 
-Version 0.3.1, in development. The test release waits for its first live run.
+Version 0.4.0-alpha, in development. It waits for its first live run.
 
 | Part | State |
 |---|---|
@@ -42,6 +46,7 @@ Version 0.3.1, in development. The test release waits for its first live run.
 |---|---|
 | 2026-12-24 | Windows first, Linux and macOS later. Plugins are required. |
 | 2026-12-24 | Licence: GPL-3.0. |
+| 2026-12-25 | Public alpha on GitHub under Nautic Administration Tools, with an installer for one user that asks about starting with Windows. |
 | 2026-12-25 | Recording must be as fast as possible. The graphics card makes videos, and a setting turns that off. |
 | 2026-12-25 | Audio recording of any sources at once is built in and not a plugin. Every recording can have a key. Spyglass can start with Windows, also from the tray. |
 | 2026-12-25 | Functions of ShareX, editor and look of Snagit. Always build when work is done. |

@@ -66,3 +66,11 @@ Use different scaling, for example 100% and 150%. Repeat with the primary monito
 7. Capture an area on screen 2, unplug it, and press Shift + Print Screen. The overlay must open.
 8. Unplug a screen while the overlay is open. A message must appear.
 9. Change the scaling while the panel and a pin are visible.
+
+## Installer
+
+1. Run `Spyglass-Capture-Setup.exe` on a computer without developer tools. No question for an administrator appears.
+2. Choose **Yes** for the start with Windows, sign out and in. Spyglass is in the tray and no window opens.
+3. Run the installer again while Spyglass is in the tray and the editor is open. Spyglass quits, the editor asks to close, and your settings are the same afterwards.
+4. Do the same during an audio recording. The recording is saved.
+5. Uninstall while Spyglass runs. It quits, the Start menu links and the start with Windows are gone, and captures, settings and history are still there.
