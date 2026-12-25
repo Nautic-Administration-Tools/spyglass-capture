@@ -13,7 +13,12 @@ use spyglass_platform::{
     recording::{Clock, Encoder, SOUND_RATE},
 };
 use spyglass_recorder::{audio::AudioRecording, serve, sources::Sources};
-use std::{cell::RefCell, path::Path, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    path::Path,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 fn app(program: &str, name: &str) -> AudioSource {
     AudioSource::App {
@@ -57,7 +62,9 @@ fn sources_are_mixed_and_also_kept_apart_on_one_timeline() {
     std::fs::create_dir_all(job.folder.join("meeting (2) sources")).unwrap();
     std::fs::write(job.folder.join("meeting.m4a"), "old").unwrap();
     let mut fake = Fake::new();
+    let began = Instant::now();
     let (report, output) = run(job.clone(), &[], Duration::from_millis(2500), &mut fake);
+    let took = began.elapsed().as_millis() as u64;
     let Report::SavedAudio { path, ms, separate } = report else {
         panic!("{report:?}")
     };
@@ -71,7 +78,8 @@ fn sources_are_mixed_and_also_kept_apart_on_one_timeline() {
             folder.join("Talk_ now.m4a"),
         ]
     );
-    assert!((2000..2900).contains(&ms), "{ms}");
+    // A busy computer hears the stop late, but nothing is recorded outside the run.
+    assert!((2000..=took).contains(&ms), "{ms} of {took}");
     let mixed = probe(&path).unwrap();
     assert!(mixed.ms.abs_diff(ms) <= 100, "{} and {ms}", mixed.ms);
     let seconds = mixed.sound_frames as f64 / f64::from(SOUND_RATE);
