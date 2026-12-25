@@ -1,0 +1,40 @@
+[package]
+name = "spyglass-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "spyglass-studio"
+path = "src/main.rs"
+
+# Render, platform and share are for the editor, settings and sharing windows.
+[dependencies]
+spyglass-core = { workspace = true, features = ["history"] }
+spyglass-render.workspace = true
+spyglass-platform.workspace = true
+spyglass-share.workspace = true
+spyglass-ui-model = { path = "../spyglass-ui-model" }
+spyglass-editor = { path = "../spyglass-editor" }
+spyglass-plugin-client = { path = "../spyglass-plugin-client" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "glow", "x11", "wayland"] }
+
+# Windows has better fonts of its own, see `theme/fonts.rs`. Elsewhere egui brings them (1.4 MB).
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+
+# The file dialogs of Windows. `desktop.rs` is the only user, until the platform crate has them.
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", default-features = false }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", default-features = false }
+tempfile.workspace = true
+
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1"

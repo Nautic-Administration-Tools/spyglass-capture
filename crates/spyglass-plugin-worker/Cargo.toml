@@ -1,0 +1,24 @@
+[package]
+name = "spyglass-plugin-worker"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# For the shared protocol. The client itself stays free of the WebAssembly engine.
+spyglass-plugin-client = { path = "../spyglass-plugin-client" }
+# No WASI, no text format and no 64-bit memories: every feature here is attack surface.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+
+[dev-dependencies]
+spyglass-core.workspace = true
+wat = "1"
+spyglass-share.workspace = true
+tempfile.workspace = true
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# Runs copies of itself as broken workers, so it needs its own `main`.
+[[test]]
+name = "broken_worker"
+harness = false

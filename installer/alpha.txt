@@ -1,0 +1,9 @@
+Spyglass Capture is part of Nautic Administration Tools (NAT).
+
+THIS IS ALPHA SOFTWARE
+
+Things can break or change between releases. Keep your current capture program until you trust this one. Make a short test before you record something important.
+
+This is free software under the GNU General Public License, version 3. It comes without any warranty. The file LICENSE has the full text.
+
+Setup installs only for your own account and needs no administrator rights. An update or uninstall does not touch your captures, settings and history.

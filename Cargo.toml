@@ -1,0 +1,90 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+exclude = ["reference"]
+
+[workspace.package]
+version = "0.4.0-alpha"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+spyglass-core = { path = "crates/spyglass-core" }
+spyglass-render = { path = "crates/spyglass-render" }
+spyglass-platform = { path = "crates/spyglass-platform" }
+spyglass-share = { path = "crates/spyglass-share" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# For the programs that ship, one at a time: `cargo build --profile small -p spyglass-resident`.
+# Small code everywhere, except where a capture spends its time.
+[profile.small]
+inherits = "release"
+lto = "fat"
+opt-level = "s"
+
+[profile.small.package.tiny-skia]
+opt-level = 3
+
+[profile.small.package.tiny-skia-path]
+opt-level = 3
+
+[profile.small.package.png]
+opt-level = 3
+
+[profile.small.package.fdeflate]
+opt-level = 3
+
+[profile.small.package.miniz_oxide]
+opt-level = 3
+
+[profile.small.package.flate2]
+opt-level = 3
+
+[profile.small.package.crc32fast]
+opt-level = 3
+
+[profile.small.package.simd-adler32]
+opt-level = 3
+
+[profile.small.package.spyglass-core]
+opt-level = 3
+
+[profile.small.package.spyglass-platform]
+opt-level = 3
+
+[profile.small.package.spyglass-resident]
+opt-level = 3
+
+[profile.small.package.spyglass-ui-model]
+opt-level = 3
+
+[profile.small.package.spyglass-render]
+opt-level = 3
+
+[profile.small.package.spyglass-editor]
+opt-level = 3
+
+[profile.small.package.epaint]
+opt-level = 3
+
+[profile.small.package.swash]
+opt-level = 3
+
+[profile.small.package.zlib-rs]
+opt-level = 3

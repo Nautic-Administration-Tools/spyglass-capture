@@ -1,0 +1,24 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Hide names, addresses and other private details in pictures. For a security problem, use Security, Report a vulnerability instead.
+  - type: input
+    id: version
+    attributes: {label: Version, description: "In the Windows settings, under Apps, Installed apps", placeholder: 0.4.0-alpha}
+    validations: {required: true}
+  - type: input
+    id: windows
+    attributes: {label: Windows version, placeholder: Windows 11 25H2}
+  - type: input
+    id: screens
+    attributes: {label: Screens and graphics card, placeholder: "Two screens, 100% and 150%, Intel graphics"}
+  - type: textarea
+    id: steps
+    attributes: {label: What did you do and what happened?}
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes: {label: Log, description: "Right-click the tray icon and choose Open log folder. The log holds no window titles, file names, text or links."}

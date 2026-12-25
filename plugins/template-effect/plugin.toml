@@ -1,0 +1,27 @@
+manifest = 1
+id = "com.example.warm-tint"
+name = "Warm Tint"
+version = "1.0.0"
+api = "0.1"
+publisher = "Example"
+description = "Blends the image with a warm colour"
+wasm = "plugin.wasm"
+
+[[effect]]
+id = "warm"
+label = "Warm tint"
+parallel = true
+
+[[setting]]
+id = "strength"
+type = "slider"
+label = "Strength"
+min = 0
+max = 100
+default = 40
+
+[[setting]]
+id = "color"
+type = "color"
+label = "Colour"
+default = "#ff8000ff"

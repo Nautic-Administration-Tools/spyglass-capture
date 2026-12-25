@@ -1,0 +1,474 @@
+//! The editor window: the tools, the capture, and the history as a strip below it.
+mod card;
+mod import;
+#[cfg(test)]
+mod tests;
+mod views;
+
+use super::home_page::{answer, LEAVE};
+use crate::{
+    edit::EditPage,
+    history::{HistoryPage, Picked},
+    home::Resident,
+    page::{Leave, Page, Wish},
+    recovery::is_same,
+    services::Services,
+    work::Work,
+};
+use eframe::egui::{Context, Event, Key, Modifiers, Ui, Vec2, ViewportCommand};
+use import::{import, Imported, Source, PICTURES};
+use spyglass_core::history::Kind;
+use spyglass_ui_model::{commands::CommandId, studio::Question, studio::View};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+
+const SIZE: Vec2 = eframe::egui::vec2(1100.0, 760.0);
+/// The recent captures take room that a lower window needs for the picture.
+const LOW: f32 = 340.0;
+
+/// The buttons before the tools, by their place.
+const HISTORY: usize = 0;
+const OPEN: usize = 1;
+const CAPTURE: usize = 2;
+
+/// A capture that is wanted, and what to say about it.
+#[derive(Clone)]
+struct Target {
+    file: PathBuf,
+    welcome: Option<String>,
+}
+
+pub struct Workspace {
+    /// By which this window is known to the others.
+    number: u64,
+    services: Option<Arc<Services>>,
+    current: Option<EditPage>,
+    /// The history, shown as the strip.
+    history: HistoryPage,
+    /// The sound recording whose card is open, and what it said last.
+    recording: Option<card::Card>,
+    /// The capture that takes the place of this one, as soon as this one is saved.
+    target: Option<Target>,
+    /// That capture, while the user answers why this one cannot be saved.
+    blocked: Option<Target>,
+    strip_hidden: bool,
+    /// The dialog for "Open file".
+    choosing: Work<Option<PathBuf>>,
+    importing: Work<Imported>,
+    resident: Resident,
+    question: Work<Resident>,
+    asked: bool,
+    had_focus: bool,
+    pasted: bool,
+    trouble: Option<String>,
+    titled: String,
+}
+
+impl Workspace {
+    /// Without a capture: an empty canvas.
+    pub fn empty() -> Self {
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        Self {
+            number: NUMBER.fetch_add(1, Ordering::Relaxed),
+            services: None,
+            current: None,
+            history: HistoryPage::default(),
+            recording: None,
+            target: None,
+            blocked: None,
+            strip_hidden: false,
+            choosing: Work::default(),
+            importing: Work::default(),
+            resident: Resident::Unknown,
+            question: Work::default(),
+            asked: false,
+            had_focus: false,
+            pasted: false,
+            trouble: None,
+            titled: String::new(),
+        }
+    }
+
+    pub fn edit(file: PathBuf) -> Self {
+        Self::with(EditPage::new(file))
+    }
+
+    pub fn made_with(file: PathBuf, welcome: String) -> Self {
+        Self::with(EditPage::made_with(file, welcome))
+    }
+
+    fn with(page: EditPage) -> Self {
+        Self {
+            current: Some(page),
+            ..Self::empty()
+        }
+    }
+
+    fn say(&mut self, text: String) {
+        match &mut self.current {
+            Some(current) if current.is_open() => current.notify(text),
+            _ => self.trouble = Some(text),
+        }
+    }
+
+    /// Opens a capture in this window, or brings the window that has it to the front.
+    fn request(&mut self, services: &Services, target: Target, wishes: &mut Vec<Wish>) {
+        if services.is_edited_elsewhere(self.number, &target.file) {
+            wishes.push(Wish::Open(View::Edit(target.file)));
+            return;
+        }
+        self.trouble = None;
+        self.blocked = None;
+        if self.has(&target.file) {
+            self.target = None;
+        } else {
+            self.target = Some(target);
+        }
+    }
+
+    fn has(&self, file: &Path) -> bool {
+        let view = View::Edit(file.to_path_buf());
+        self.current.as_ref().is_some_and(|c| c.shows(&view))
+    }
+
+    /// Saves the capture here first, as closing does. When that fails, it stays.
+    fn switch(&mut self, ctx: &Context, services: &Arc<Services>) -> Option<Wish> {
+        let target = self.target.clone()?;
+        if let Some(current) = &mut self.current {
+            current.set_switching(true);
+            match current.may_close(ctx, services) {
+                Leave::Wait => return None,
+                Leave::No => {
+                    self.target = None;
+                    if current.is_stuck() {
+                        self.blocked = Some(target);
+                    }
+                    ctx.request_repaint();
+                    return None;
+                }
+                Leave::Yes => {}
+            }
+        }
+        self.target = None;
+        self.current = Some(match target.welcome {
+            Some(text) => EditPage::made_with(target.file.clone(), text),
+            None => EditPage::new(target.file.clone()),
+        });
+        ctx.request_repaint();
+        Some(Wish::Opened(target.file))
+    }
+
+    fn choose(&mut self, ctx: &Context, services: &Arc<Services>) {
+        if self.choosing.is_running() || self.importing.is_running() {
+            return;
+        }
+        let services = services.clone();
+        self.choosing.start(ctx, move |_| {
+            let filter = ("Pictures", PICTURES);
+            Ok(services.desktop.choose_file("Open a picture", filter))
+        });
+    }
+
+    fn bring_in(&mut self, ctx: &Context, services: &Arc<Services>, source: Source) {
+        if self.importing.is_running() {
+            return;
+        }
+        self.trouble = None;
+        let services = services.clone();
+        self.importing
+            .start(ctx, move |_| import(&services, source));
+    }
+
+    fn capture(&mut self, ctx: &Context, services: &Services) {
+        // The user wants a picture of what lies behind this window.
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+        let question = Question::Run(CommandId::CaptureRegion);
+        self.ask(ctx, services, question, LEAVE);
+    }
+
+    fn ask(&mut self, ctx: &Context, services: &Services, question: Question, delay: Duration) {
+        let resident = services.resident.clone();
+        let (window, id) = (ctx.clone(), ctx.viewport_id());
+        self.question.start(ctx, move |job| {
+            std::thread::sleep(delay);
+            let answer = answer(&resident, &question, Duration::ZERO, job);
+            if delay > Duration::ZERO && answer == Resident::Absent {
+                window.send_viewport_cmd_to(id, ViewportCommand::Minimized(false));
+            }
+            Ok(answer)
+        });
+    }
+
+    fn hear(&mut self, ctx: &Context, services: &Arc<Services>, wishes: &mut Vec<Wish>) {
+        self.history.hear(ctx, services);
+        if let Some(answered) = self.question.take() {
+            self.resident = answered.unwrap_or(Resident::Absent);
+        }
+        // Spyglass may have started or stopped while another window was in front.
+        let focused = ctx.input(|i| i.viewport().focused) == Some(true);
+        let back = focused && !std::mem::replace(&mut self.had_focus, focused);
+        self.had_focus = focused;
+        if !self.question.is_running() && (back || !self.asked) {
+            self.asked = true;
+            self.ask(ctx, services, Question::Status, Duration::ZERO);
+        }
+        match self.choosing.take() {
+            Some(Ok(Some(file))) => self.bring_in(ctx, services, Source::File(file)),
+            Some(Err(problem)) => self.say(problem.message),
+            Some(Ok(None)) | None => {}
+        }
+        match self.importing.take() {
+            Some(Ok((file, welcome))) => {
+                self.request(services, Target { file, welcome }, wishes);
+            }
+            Some(Err(problem)) => self.say(problem.message),
+            None => {}
+        }
+    }
+
+    /// Ctrl+O, a dropped picture, and Ctrl+V when no editor is there to hear it.
+    fn input(&mut self, ctx: &Context, services: &Arc<Services>) {
+        if ctx.memory(|m| m.top_modal_layer().is_some()) {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
+            self.choose(ctx, services);
+        }
+        let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
+        if let Some(file) = dropped {
+            self.bring_in(ctx, services, Source::File(file));
+        }
+        let editor = self.current.as_ref().is_some_and(EditPage::is_open);
+        if editor || ctx.text_edit_focused() {
+            return;
+        }
+        let events = ctx.input(|i| i.events.clone());
+        for event in events {
+            match event {
+                Event::Paste(_) | Event::PasteImage(_) => {
+                    self.pasted = true;
+                    self.bring_in(ctx, services, Source::Clipboard);
+                }
+                // A picture alone gives no paste event, only the release of the key.
+                Event::Key {
+                    key: Key::V,
+                    pressed: false,
+                    modifiers,
+                    ..
+                } if modifiers.command && !std::mem::take(&mut self.pasted) => {
+                    self.bring_in(ctx, services, Source::Clipboard);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn pressed(
+        &mut self,
+        ctx: &Context,
+        services: &Arc<Services>,
+        button: usize,
+        wishes: &mut Vec<Wish>,
+    ) {
+        match button {
+            HISTORY => wishes.push(Wish::Open(View::History)),
+            OPEN => self.choose(ctx, services),
+            CAPTURE => self.capture(ctx, services),
+            _ => {}
+        }
+        ctx.request_repaint();
+    }
+
+    fn picked(
+        &mut self,
+        ctx: &Context,
+        services: &Arc<Services>,
+        picked: Picked,
+        wishes: &mut Vec<Wish>,
+    ) {
+        match picked {
+            Picked::Hide => self.strip_hidden = true,
+            Picked::Open(entry) if !entry.path.exists() => {
+                self.say("That file was moved or deleted. Right-click it to find it.".into());
+            }
+            // It has no picture, so the editor must not try to open it.
+            Picked::Open(entry) if entry.kind == Kind::Audio => {
+                self.recording = Some(card::Card::new(entry));
+            }
+            Picked::Open(entry) if entry.kind != Kind::Image => {
+                self.history.open_outside(ctx, services, &entry.path);
+            }
+            Picked::Open(entry) => {
+                let target = Target {
+                    file: entry.path,
+                    welcome: None,
+                };
+                self.request(services, target, wishes);
+            }
+            // Its file is in the recycle bin, so the editor lets it go.
+            Picked::Gone(file) => {
+                let shown = self.current.as_ref();
+                if shown.is_some_and(|c| c.file() == file && c.is_idle()) {
+                    self.current = None;
+                }
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    /// What the windows of the capture and of the library ask for.
+    fn handle(
+        &mut self,
+        ctx: &Context,
+        services: &Arc<Services>,
+        asked: Vec<Wish>,
+        was_stuck: bool,
+    ) -> Vec<Wish> {
+        let mut wishes = Vec::new();
+        let failed = self.current.as_ref().is_some_and(EditPage::has_failed);
+        let history = |w: &Wish| matches!(w, Wish::Open(View::History));
+        // A capture that cannot be opened gives way to the empty canvas, and the window stays.
+        let give_way = failed && asked.iter().any(history);
+        for wish in asked {
+            match wish {
+                Wish::Open(View::History) if give_way => {
+                    self.current = None;
+                    wishes.push(Wish::Open(View::History));
+                }
+                Wish::Close if give_way => {}
+                // The answer to "not saved yet" goes on to the other capture.
+                Wish::Close if was_stuck && self.blocked.is_some() => {
+                    self.target = self.blocked.take();
+                    ctx.request_repaint();
+                }
+                Wish::Open(View::Edit(file)) => {
+                    let target = Target {
+                        file,
+                        welcome: None,
+                    };
+                    self.request(services, target, &mut wishes);
+                }
+                Wish::Host(button) => self.pressed(ctx, services, button, &mut wishes),
+                Wish::PastePicture => self.bring_in(ctx, services, Source::Clipboard),
+                other => wishes.push(other),
+            }
+        }
+        // "Keep editing".
+        if self.current.as_ref().is_none_or(|c| !c.is_stuck()) {
+            self.blocked = None;
+        }
+        wishes
+    }
+
+    /// Tells the other windows what is in this editor, and names the window.
+    fn announce(&mut self, ctx: &Context, services: &Services) {
+        let mut files: Vec<&Path> = self.current.iter().map(EditPage::file).collect();
+        files.extend(self.target.iter().map(|t| t.file.as_path()));
+        services.set_editing(self.number, &files);
+        let title = self.title();
+        if title != self.titled {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.titled = title;
+        }
+    }
+}
+
+impl Page for Workspace {
+    fn title(&self) -> String {
+        match &self.current {
+            Some(current) => current.title(),
+            None => "Editor - Spyglass Capture".into(),
+        }
+    }
+
+    fn size(&self) -> Vec2 {
+        SIZE
+    }
+
+    fn shows(&self, view: &View) -> bool {
+        match view {
+            View::Editor => true,
+            View::Edit(file) => {
+                let coming = self.target.as_ref().is_some_and(|t| is_same(&t.file, file));
+                coming || self.has(file)
+            }
+            _ => false,
+        }
+    }
+
+    fn take(&mut self, view: &View) -> bool {
+        let idle = self.target.is_none()
+            && self.blocked.is_none()
+            && self.current.as_ref().is_none_or(EditPage::is_idle);
+        match view {
+            View::Edit(file) if self.has(file) => self.target = None,
+            View::Edit(file) if idle => {
+                self.target = Some(Target {
+                    file: file.clone(),
+                    welcome: None,
+                });
+                // So that no other window opens it in the meantime.
+                if let Some(services) = &self.services {
+                    let mut files: Vec<&Path> = self.current.iter().map(EditPage::file).collect();
+                    files.push(file);
+                    services.set_editing(self.number, &files);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn show(&mut self, ui: &mut Ui, services: &Arc<Services>) -> Vec<Wish> {
+        let ctx = ui.ctx().clone();
+        self.services = Some(services.clone());
+        let mut wishes = Vec::new();
+        self.hear(&ctx, services, &mut wishes);
+        self.input(&ctx, services);
+        let was_stuck = self.current.as_ref().is_some_and(EditPage::is_stuck);
+        let asked = self.draw(ui, services, &mut wishes);
+        wishes.extend(self.handle(&ctx, services, asked, was_stuck));
+        wishes.extend(self.switch(&ctx, services));
+        self.announce(&ctx, services);
+        wishes
+    }
+
+    fn may_close(&mut self, ctx: &Context, services: &Arc<Services>) -> Leave {
+        // A picture that is being brought in must reach the disk.
+        if self.importing.is_running() {
+            ctx.request_repaint_after_secs(0.03);
+            return Leave::Wait;
+        }
+        if let Some(current) = &mut self.current {
+            current.set_switching(false);
+            self.target = None;
+            self.blocked = None;
+            match current.may_close(ctx, services) {
+                Leave::Yes => {}
+                other => {
+                    return other;
+                }
+            }
+        }
+        let leave = self.history.may_close(ctx, services);
+        match leave {
+            Leave::Yes => services.set_editing(self.number, &[]),
+            Leave::No => self.stays(),
+            Leave::Wait => {}
+        }
+        leave
+    }
+
+    fn stays(&mut self) {
+        if let Some(current) = &mut self.current {
+            current.stays();
+        }
+        self.history.stays();
+    }
+}

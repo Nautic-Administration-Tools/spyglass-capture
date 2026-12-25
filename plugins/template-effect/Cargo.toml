@@ -1,0 +1,19 @@
+[package]
+name = "template-effect"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# Small files load faster.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# This template stands on its own and is not part of the Spyglass workspace.
+[workspace]

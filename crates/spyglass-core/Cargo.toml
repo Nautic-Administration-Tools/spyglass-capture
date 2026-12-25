@@ -1,0 +1,20 @@
+[package]
+name = "spyglass-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The SQLite history. Off by default, so the resident program stays small.
+history = ["dep:rusqlite"]
+
+[dependencies]
+anyhow.workspace = true
+directories = "6"
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

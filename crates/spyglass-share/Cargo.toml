@@ -1,0 +1,36 @@
+[package]
+name = "spyglass-share"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+spyglass-core.workspace = true
+# Starts the worker for image effects. It holds no WebAssembly engine.
+spyglass-plugin-client = { path = "../spyglass-plugin-client" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+fancy-regex = "0.16"
+getrandom = "0.3"
+percent-encoding = "2.3"
+sha2 = "0.10"
+toml = { version = "1", default-features = false, features = ["parse", "display", "serde", "std", "preserve_order"] }
+# No proxy, cookie or compression support: every feature here is attack surface. The encryption is
+# the one of the operating system, which is much smaller than a library of our own and knows the
+# certificates of a company.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+url = "2.5"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# For the proxy settings of the user. See `http/system_proxy.rs`.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_WinHttp"] }
+
+[dev-dependencies]
+# Only for the test server.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }

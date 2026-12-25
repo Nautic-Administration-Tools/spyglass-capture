@@ -1,0 +1,12 @@
+[package]
+name = "spyglass-render"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+spyglass-core.workspace = true
+image.workspace = true
+tiny-skia = "0.12"
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
