@@ -2,6 +2,12 @@
 
 ## Resume here
 
+**Version 0.4.1-alpha was released on 26 December 2026**, unsigned. It holds everything below that says "not tried live".
+
+**Added just before the release:** a tip link to https://ko-fi.com/mimocode in the settings, the README and `.github/FUNDING.yml`; a **Settings** button in the editor; and **Read the captures I already have** under **Text and AI**, which queues the unread files of the capture folder as background work on this computer only. Tested offscreen, not tried live. Videos get a transcript only, no description or tags.
+
+**Signing and the Microsoft Store, decided on 26 December 2026:** the maintainer is a private person in the Netherlands, so Azure Artifact Signing is not possible. The plan is SignPath Foundation for the download from GitHub (the application is not sent yet), and an MSIX package for the Store, which Microsoft signs. The MSIX package does not exist yet and needs the Product identity values from Partner Center.
+
 Version 0.4.0-alpha is the first public release, at https://github.com/Nautic-Administration-Tools/spyglass-capture. It adds a Windows installer for one user, without administrator rights, that asks about starting with Windows. `scripts/package.ps1` makes it in `dist/release`, and pushing a version tag publishes it. The shipped programs no longer need the Visual C++ runtime and no longer hold the path of the build folder.
 
 Release 0.3.1 made recording fast: videos on the graphics card with a setting to turn that off, a start right after the countdown, and an index written in place. Release 0.3.0 added audio recording of several sources at once, keys for the recordings, starting with Windows, and finished recordings that players can skip through. Release 0.2.0 brought the editor arranged like Snagit's and video.
@@ -14,18 +20,31 @@ Release 0.3.1 made recording fast: videos on the graphics card with a setting to
 
 **Next steps**
 
-1. The live run with [live-test.md](live-test.md): ask the owner first, because it uses the screen, the microphone and the Print Screen key.
+1. The live run with [live-test.md](live-test.md), now also with transcripts, the Explorer menu and an assistant: ask the owner first, because it uses the screen, the microphone and the Print Screen key.
 2. Fix what it finds, then wave 2 of the roadmap.
 
 **Fixed:** `the_newest_state_of_the_plugins_is_loaded_last` failed now and then, because the list of plugins was saved without a second try when another program held the file for a moment. It passed 25 times in a row after the fix.
 
 **Changed after 0.4.0-alpha:** a capture no longer waits for the search through all fonts of the system before it shows. Text that is added during that search uses Segoe UI at once. Windows that are opened from the tray come above other programs. That last part is tested offscreen only, not on a real desktop.
 
+**Built on 26 December 2026, not tried live:** a window with choices before a video, with the webcam in a corner (off by default), quality, pictures a second and size; recordings shown inside the editor instead of in a popup; a type filter in the editor; the history grouped by day, month or type; and shortcuts that say what they already do. All tests pass. The webcams of one computer were listed, but no camera was opened.
+
+**Text and AI, built on 26 December 2026, not tried live.** The plan and its reviews are in [ai-plan.md](ai-plan.md), what a person must check is in [live-test.md](live-test.md).
+
+- Tried with the real models, the real downloads and made-up or public test files, through the real worker program and a test data folder: transcripts in six languages, descriptions, careful text of a scan, folder rules in a watched folder, names, separate sources, cancelling, waiting for memory, and that no process stays behind.
+- Tested with stand-ins only: the online services. No picture or text was ever sent to OpenAI or Anthropic. The Codex program was asked only whether somebody is signed in and which options it has.
+- Tested offscreen only: all windows, the sound editor (the player was tested with silence), notices, and the assistant requests that need the tray program.
+- Never tried: the menu in Explorer, the recycle bin, a real recording from start to transcript, Claude, Codex or another assistant as a client, folders on a network or USB disk, a battery, a graphics card other than the Radeon 860M, a computer without one, and Windows 10.
+- The last full run on 26 December 2026: 910 of 911 tests passed, `desktop_is_frozen_in_physical_pixels` among them. The other one, `a_scan_that_lies_the_wrong_way_is_turned`, had squeezed its sideways pictures onto upright sheets, so that Windows missed a word and the page was marked as not fully read, which was right. The test now gives such a sheet its own shape. After that the six reading tests passed four times in a row; the other tests were not run again, because only this test changed. The memory of the resident program at rest was not measured again after the folder watcher changed.
+- With the packaged worker, a folder with rules read a delivery note in 63 s: ship, date and articles right, prices written as on the page, and the missing captain marked to check. This job was started as work asked by hand, because automatic work waits for 5.8 GB of free memory and 4 GB was free.
+- After that, on 26 December 2026: "Overwrite" for pictures and sound, a search field and a "Text and tags" tab in the editor, and better reading of scans. A real scan of eight pages that lay sideways, with a wide table and handwriting, first gave only single letters. Now the table is right, and the vision model reads the handwriting, in 49 s for the whole file with 3 GB of free memory (debug build). A signature is sometimes read as a word, and one run read "IT" as "17". The real recycle bin was not used in the tests of "Overwrite".
+- Another model reviewed this part twice, before the changes in the line above. The first time it found 20 defects, which were fixed. The second time it found 12 points in the fixes. Two of those stay open on purpose, because they need another program that writes the same file within milliseconds: a new name is reserved and then replaced, and settings are saved without the lock when it is not free within a tenth of a second.
+
 **Waiting for the owner:** results of the live test, and whether the encryption built into Windows is acceptable for sharing (see the open points).
 
 ## Status
 
-Version 0.4.1-alpha, in development. 0.4.0-alpha is released and waits for its first live run. The release workflow can sign through SignPath, but that waits for their approval of the project: see `docs/signing-setup.md`.
+Version 0.4.1-alpha is released and waits for its first live run. The release workflow can sign through SignPath, but that waits for their approval of the project: see `docs/signing-setup.md`.
 
 | Part | State |
 |---|---|
@@ -40,12 +59,15 @@ Version 0.4.1-alpha, in development. 0.4.0-alpha is released and waits for its f
 | Studio | Built: home, editor, settings, history, sharing, plugins. 60 tests pass offscreen. Never run in a real window. |
 | Plugin worker for WebAssembly effects | Built with wasmi. 25 tests pass. Connected to the studio, but never run there with a real plugin. The Rust template was not compiled to WebAssembly. |
 | Recorder for video and audio | Built as its own small program. Tested with generated pictures and sound, one small window and one quiet tone of the tests themselves. |
+| Text, transcripts, descriptions, assistants (`spyglass-ai`) | Built. Tested with real models, see above. Never run live from the windows. |
+| Sound editor and transcripts in the studio | Built. Tested offscreen. |
 | Scrolling capture, presets | Not started |
 
 ## Decisions by the owner
 
 | Date | Decision |
 |---|---|
+| 2026-12-26 | Transcripts, text and descriptions are made on this computer. Online reading with an own ChatGPT or Claude plan is a choice. Assistants can control Spyglass. Memory is freed when the work is done. |
 | 2026-12-24 | Windows first, Linux and macOS later. Plugins are required. |
 | 2026-12-24 | Licence: GPL-3.0. |
 | 2026-12-25 | Public alpha on GitHub under Nautic Administration Tools, with an installer for one user that asks about starting with Windows. |
@@ -94,6 +116,25 @@ Recording, measured on 25 December 2026 with a release build on a Ryzen AI 7 350
 | List of sound sources, warm | 124 to 136 ms | devices 58 to 70 ms, apps 130 to 190 ms |
 | Wake-ups of an audio recording | 50 a second | about 8 a second |
 
+Text and AI, measured on 26 December 2026 on the same computer (32 GB, of which about 5 GB free), debug build of the worker, with other builds running at the same time.
+
+| What | Result |
+|---|---|
+| Parakeet v3, words that differ from the reference, FLEURS clips | nl 2 of 53, de 2 of 62, fr 6 of 102, es 3 of 102, it 0 of 75, en 4 of 73. Most are numbers written as words. |
+| Whisper small, same clips | nl 4, de 1, fr 8, es 2, it 1, en 2 |
+| 18 clips with Parakeet, with loading | 89 s |
+| 3 minutes in six languages mixed | 34 of 467 words differ, 123 before speech without words was listened to again |
+| Recording of 22 s with two separate sources, with loading and naming | 7 s |
+| Describing two pictures, with loading the vision model | 87 s before, 47 s after pictures are made smaller for this |
+| Careful text, description and values of an A4 scan | 112 s before, 57 s after the picture is kept between the questions |
+| Quick text: 1920x1080, A4 scan, A4 with text, 50 pages with text | 1.7 to 2.0 s, 0.4 s, 0.12 s, 0.3 s |
+| Memory while it works | Speech 0.7 GB once loaded, vision 4.9 to 5.2 GB (3.7 GB without the graphics card), quick text 0.1 to 0.3 GB |
+| Describing one picture with the processor alone, with loading | 40 s |
+| Recording of 1 minute: transcript, and a name from the vision model, with loading both | 24 s |
+| Memory afterwards | None: all processes end |
+| Resident, idle | 4.69 to 4.74 MB, was 4.66 to 4.71 MB |
+| Drawing the sound of a one-hour recording | 33 s, visible from the start, 1.6 MB |
+
 Not measured: Intel and NVIDIA cards, a real screen, several monitors. Videos have a constant quality without a limit on size, so a film or game that is recorded makes a larger file.
 
 The overlay target is 100 ms in total. The estimate is 100 to 150 ms on a busy PC, and most of it is `BitBlt`. Direct3D stays out: keeping it loaded breaks the 15 MB limit, and loading it for each capture is slower than `BitBlt`.
@@ -108,7 +149,7 @@ The overlay target is 100 ms in total. The estimate is 100 to 150 ms on a busy P
 - A capture right after another one waits 120 ms for the panel to leave the screen.
 - A covered window with one single colour counts as blank and gives the frozen screen. Videos in a covered window can be black.
 - Pinning a picture from the studio and "Start without plugins" in the tray do not exist.
-- Not built yet, so hidden: start with Windows, run a program after a capture, and searchable text in history.
+- Not built yet, so hidden: running a program after a capture.
 - Two plugin changes in quick succession: the error of the first one can be lost.
 - Closing a minimized studio window while it shares or applies an effect waits until the window is restored.
 - If Windows blocks the program itself while the overlay is open, no timer runs and the overlay stays. Then only Task Manager helps.

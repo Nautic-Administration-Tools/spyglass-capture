@@ -4,6 +4,7 @@ use crate::{
     commands::{self, Available, Command, CommandId, Group},
     hooks::Capture,
     hotkeys::{self, Binding, KeyFix},
+    icons::Icon,
 };
 use spyglass_core::recording::length_text;
 use std::path::PathBuf;
@@ -15,6 +16,8 @@ pub const STILL_SAVING: &str = "Still saving. Try again in a moment.";
 pub enum PanelAction {
     Run(CommandId),
     Fix(KeyFix),
+    /// The button at this place in `PanelState::buttons`.
+    Notice(usize),
     Close,
 }
 
@@ -107,6 +110,8 @@ pub struct PanelState {
     pub rescued: Option<String>,
     /// A notice with good news.
     pub good: bool,
+    /// Buttons of a notice, such as "Open". The shell knows what each does.
+    pub buttons: Vec<(Icon, String)>,
 }
 
 impl PanelState {
@@ -118,6 +123,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
     pub fn text(capture: Capture) -> Self {
@@ -132,6 +138,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
     pub fn notice(title: &str, body: String) -> Self {
@@ -147,6 +154,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
 
@@ -162,6 +170,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
 
@@ -183,6 +192,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
 
@@ -194,6 +204,7 @@ impl PanelState {
             message: None,
             rescued: None,
             good: false,
+            buttons: Vec::new(),
         }
     }
 
@@ -224,7 +235,7 @@ impl PanelState {
 
     /// A panel with a problem stays until the user closes it.
     pub fn stays(&self) -> bool {
-        self.status().0 != Tone::Good
+        !self.buttons.is_empty() || self.status().0 != Tone::Good
     }
 
     /// The actions for this content, from the one command list.

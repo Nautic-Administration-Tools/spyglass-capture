@@ -1,7 +1,7 @@
-//! The part of the flow around videos: countdown, the recording itself and what comes after.
+//! The part of the flow around videos: the window with the choices, countdown, the recording itself and what comes after.
 use super::{
     panel_state::{Audio, PanelState, Step, Video},
-    BarAction, Effect, Flow, Phase, VideoTarget,
+    BarAction, Effect, Flow, Phase, SetupAction, VideoSetup, VideoTarget,
 };
 use crate::{
     commands::CommandId,
@@ -13,9 +13,6 @@ use spyglass_core::{
 };
 use spyglass_platform::Monitor;
 use std::path::PathBuf;
-
-/// Countdown before a video, so the user can put the mouse in place.
-pub const COUNTDOWN_SECONDS: u8 = 3;
 
 /// A recording that runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,6 +100,12 @@ impl Flow {
                 Phase::Recording(_) if captures(command) || command == CommandId::StopRecording => {
                     Some(self.stop_recording())
                 }
+                Phase::SettingUpVideo(_)
+                    if captures(command) || command == CommandId::StopRecording =>
+                {
+                    self.phase = Phase::Idle;
+                    Some(Vec::new())
+                }
                 // The key again takes it back, before anything is recorded.
                 Phase::CountingVideo(_)
                     if captures(command) || command == CommandId::StopRecording =>
@@ -131,14 +134,67 @@ impl Flow {
             app,
             window_title,
         };
-        self.phase = Phase::CountingVideo(Box::new(target.clone()));
+        if !self.video.ask_first {
+            let mut effects = vec![Effect::HideOverlay];
+            effects.extend(self.start_video(target));
+            return effects;
+        }
         self.panel_visible = false;
+        let setup = VideoSetup::new(target, self.video.clone());
+        self.phase = Phase::SettingUpVideo(Box::new(setup));
+        vec![Effect::HideOverlay, Effect::ListCameras]
+    }
+
+    /// The recorder is prepared only now, so no camera and no microphone opens before.
+    fn start_video(&mut self, target: VideoTarget) -> Vec<Effect> {
+        self.panel_visible = false;
+        if self.video.countdown == 0 {
+            self.phase = Phase::Recording(Box::new(Recording {
+                area: target.area,
+                ..Recording::default()
+            }));
+            // The recorder takes `Go` as soon as everything is open.
+            return vec![
+                Effect::PrepareRecording(target),
+                Effect::Record(Request::Go),
+            ];
+        }
+        self.phase = Phase::CountingVideo(Box::new(target.clone()));
         // The recorder last: when it cannot start, its failure ends a countdown that is there.
-        vec![
-            Effect::HideOverlay,
-            Effect::StartCountdown,
-            Effect::PrepareRecording(target),
-        ]
+        vec![Effect::StartCountdown, Effect::PrepareRecording(target)]
+    }
+
+    /// A control of the window before a video.
+    pub(super) fn set_up(&mut self, action: SetupAction) -> Vec<Effect> {
+        let Phase::SettingUpVideo(setup) = &mut self.phase else {
+            return Vec::new();
+        };
+        match action {
+            SetupAction::Cancel => {
+                self.phase = Phase::Idle;
+                Vec::new()
+            }
+            SetupAction::Record => {
+                let (target, choices) = (setup.target.clone(), setup.choices.clone());
+                self.video = choices.clone();
+                // First, so the recorder gets these choices.
+                let mut effects = vec![Effect::RememberVideo(choices)];
+                effects.extend(self.start_video(target));
+                effects
+            }
+            change => {
+                setup.change(change);
+                Vec::new()
+            }
+        }
+    }
+
+    /// The window before a video, while it is open.
+    pub fn video_setup(&self) -> Option<&VideoSetup> {
+        match &self.phase {
+            Phase::SettingUpVideo(setup) => Some(setup),
+            _ => None,
+        }
     }
 
     /// The recorder waits and throws away what it prepared.
@@ -160,6 +216,10 @@ impl Flow {
 
     /// Stops and saves. Nothing when no recording runs or it is ending already.
     pub(super) fn stop_recording(&mut self) -> Vec<Effect> {
+        if matches!(self.phase, Phase::SettingUpVideo(_)) {
+            self.phase = Phase::Idle;
+            return Vec::new();
+        }
         if matches!(self.phase, Phase::CountingVideo(_)) {
             self.phase = Phase::Idle;
             return Self::call_off_video();
@@ -265,6 +325,7 @@ impl Flow {
             Report::Ready
             | Report::SavedAudio { .. }
             | Report::Sources { .. }
+            | Report::Cameras { .. }
             | Report::Levels { .. } => Vec::new(),
             Report::Failed { message } => {
                 let effects = self.finished(None);

@@ -113,7 +113,8 @@ impl AudioRecording {
             Report::Levels { .. }
             | Report::Ready
             | Report::Saved { .. }
-            | Report::Sources { .. } => {}
+            | Report::Sources { .. }
+            | Report::Cameras { .. } => {}
         }
         None
     }

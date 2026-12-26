@@ -21,8 +21,11 @@
 - **Hide private details for real.** Hide covers them with a solid block that nobody can remove from the picture you share.
 - **Record video.** An area, a window or a whole screen, with the sound of the computer. The graphics card does the work when it can.
 - **Record audio from several sources at once.** For example your microphone and Teams, in one file or in one file for each source.
-- **Find it again.** Search the history by title, program or date.
-- **Copy text from the screen.** Windows reads the words in a picture.
+- **Turn speech into text, on your own computer.** Transcripts in Dutch, German, French, Spanish, English and Italian, and recordings that get a name from what was said.
+- **Edit sound.** See the waves, cut pieces out, and save the rest as a new recording.
+- **Read pictures and PDF files.** Text with headings, tables and page numbers as Markdown, JSON or XML, also with a right click in Explorer, or by itself for the folders you choose.
+- **Find it again.** Search the history by title, program, date, text, tag or category.
+- **Work with an AI assistant.** Claude, Codex and others can use Spyglass, when you allow it.
 - **Share where you want.** A folder, or a server of your own. ShareX `.sxcu` files work, and plugins can add more.
 - **Small.** One little program waits in the tray. The editor and the recorder run only when you use them.
 
@@ -49,7 +52,7 @@ Get-FileHash .\Spyglass-Capture-Setup.exe
 
 **Portable copy:** extract `Spyglass-Capture-Portable.zip` into a folder that you can write to and start `spyglass.exe`. Settings and history stay in that folder.
 
-**Where your data is:** captures are in `Pictures\Spyglass`. The installed program keeps settings and history in `%LOCALAPPDATA%\Spyglass Capture`. An update and an uninstall leave both alone.
+**Where your data is:** captures are in `Pictures\Spyglass`. The installed program keeps settings and history in `%LOCALAPPDATA%\Spyglass Capture`. An update and an uninstall leave both alone. An uninstall does remove downloaded models.
 
 The [user guide](docs/user-guide.md) explains the keys, the editor and recording.
 
@@ -60,8 +63,9 @@ Automated tests cover the parts, with generated pictures and sound. Not tried ye
 - recording real microphones, loudspeakers and Teams calls, and changing a headset during a recording
 - several monitors, and graphics cards from Intel and NVIDIA
 - a proxy that asks for a Windows login
+- reading with an online service (ChatGPT or the Claude API)
 
-Not available yet: scrolling capture, GIF, trimming of recordings, and presets. The order is in the [roadmap](docs/roadmap.md).
+Not available yet: scrolling capture, GIF, trimming of videos, and presets. The order is in the [roadmap](docs/roadmap.md).
 
 There has been no independent security audit. Please [report a problem](https://github.com/Nautic-Administration-Tools/spyglass-capture/issues). Report a security problem [in private](SECURITY.md).
 
@@ -71,7 +75,7 @@ Teams and other programs do not tell the others that Spyglass records. Tell them
 
 ## Privacy
 
-Spyglass sends no usage data and does not look for updates. Nothing leaves your computer until you choose Share.
+Spyglass sends no usage data and does not look for updates. Nothing leaves your computer until you choose Share, turn on an online service or connect an AI assistant. Transcripts, text and descriptions are made on your computer. The models for that are downloaded only after you agree.
 
 ## Code signing policy
 
@@ -80,6 +84,10 @@ The releases are not signed yet. We are preparing an application to SignPath Fou
 ## Other platforms
 
 Spyglass is written in Rust. Everything that uses Windows itself is in one part, so Linux and macOS can follow. They do not work yet. See [what is left](docs/porting.md).
+
+## Support
+
+Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
 
 ## Contributing and license
 

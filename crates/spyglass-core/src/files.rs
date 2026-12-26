@@ -67,6 +67,49 @@ pub fn name_new(
     Ok(target)
 }
 
+/// Replaces `path` in one step, as `write_atomic`, and keeps what was there. See `exchange`.
+pub fn write_over(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    let temporary = write_temporary(folder_of(path), bytes)?;
+    exchange(&temporary, path)
+}
+
+/// Puts a finished file in the place of `path`. What was there gets the name `stem (before editing)`
+/// beside it, which is returned. `path` is there at every moment. When this fails, `path` is
+/// unchanged and the temporary file is gone.
+pub fn exchange(temporary: &Path, path: &Path) -> io::Result<PathBuf> {
+    let kept = second_name(path).inspect_err(|_| {
+        let _ = fs::remove_file(temporary);
+    })?;
+    if let Err(error) = replace(temporary, path) {
+        let _ = fs::remove_file(&kept);
+        return Err(error);
+    }
+    Ok(kept)
+}
+
+fn second_name(path: &Path) -> io::Result<PathBuf> {
+    let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let stem = format!("{} (before editing)", part(path.file_stem()));
+    let (folder, extension) = (folder_of(path), part(path.extension()));
+    for number in 1..MAX_NUMBER {
+        let other = folder.join(numbered(&stem, &extension, number));
+        match fs::hard_link(path, &other) {
+            Ok(()) => return Ok(other),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(_) => break,
+        }
+    }
+    // Some drives give a file no second name, so they get a copy.
+    let other = reserve(folder, &stem, &extension)?;
+    let copied = with_retry(|| fs::copy(path, &other))
+        .and_then(|_| OpenOptions::new().write(true).open(&other)?.sync_all());
+    if let Err(error) = copied {
+        let _ = fs::remove_file(&other);
+        return Err(error);
+    }
+    Ok(other)
+}
+
 /// Renames an unreadable file to `name.unreadable.ext`, so a new one can be started and the old
 /// one can still be repaired. Never replaces an earlier backup. Returns the backup's path.
 pub fn set_aside(path: &Path) -> io::Result<PathBuf> {
@@ -89,15 +132,18 @@ fn folder_of(path: &Path) -> &Path {
     }
 }
 
+fn numbered(stem: &str, extension: &str, number: u32) -> String {
+    let dot = if extension.is_empty() { "" } else { "." };
+    match number {
+        1 => format!("{stem}{dot}{extension}"),
+        n => format!("{stem} ({n}){dot}{extension}"),
+    }
+}
+
 /// Claims an unused name by creating an empty file, so two writers never pick the same one.
 fn reserve(folder: &Path, stem: &str, extension: &str) -> io::Result<PathBuf> {
-    let dot = if extension.is_empty() { "" } else { "." };
     for number in 1..MAX_NUMBER {
-        let name = match number {
-            1 => format!("{stem}{dot}{extension}"),
-            n => format!("{stem} ({n}){dot}{extension}"),
-        };
-        let path = folder.join(name);
+        let path = folder.join(numbered(stem, extension, number));
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_) => return Ok(path),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
@@ -197,6 +243,40 @@ pub fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     with_retry(|| fs::rename(from, to))
 }
 
+/// Whether two names lead to one file. In most folders `Note.png` and `note.png` do, but a folder can
+/// tell capitals apart, and then they are two files. The system is asked for the name it has.
+pub fn is_same_file(a: &Path, b: &Path) -> bool {
+    // A link is a thing of its own, whatever it leads to.
+    let is_link = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.is_symlink());
+    if is_link(a) || is_link(b) {
+        return false;
+    }
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Gives a file exactly this name. Never replaces another file: the error is `AlreadyExists` when
+/// the name is taken.
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    // Only the capitals change.
+    if is_same_file(from, to) {
+        return rename_with_retry(from, to);
+    }
+    match OpenOptions::new().write(true).create_new(true).open(to) {
+        Ok(_) => {}
+        // Windows reports "access denied" for a folder that already has this name.
+        Err(_) if to.is_dir() => return Err(ErrorKind::AlreadyExists.into()),
+        Err(e) => return Err(e),
+    }
+    let renamed = rename_with_retry(from, to);
+    if renamed.is_err() {
+        remove_reservation(to);
+    }
+    renamed
+}
+
 /// A virus scanner or sync client can hold a file for a moment, so short failures are retried.
 fn with_retry<T>(work: impl Fn() -> io::Result<T>) -> io::Result<T> {
     let mut tries = 0;
@@ -240,6 +320,60 @@ pub(crate) mod tests {
         assert_eq!(names(dir.path()), ["a (2).png", "a (3).png", "a.png"]);
         assert_eq!(fs::read(dir.path().join("a.png")).unwrap(), b"one");
         assert_eq!(fs::read(dir.path().join("a (3).png")).unwrap(), b"two");
+    }
+
+    #[test]
+    fn writing_over_a_file_keeps_what_was_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        fs::write(&file, b"one").unwrap();
+        for (text, kept) in [
+            ("two", "a (before editing).png"),
+            ("three", "a (before editing) (2).png"),
+        ] {
+            let before = fs::read(&file).unwrap();
+            let other = write_over(&file, text.as_bytes()).unwrap();
+            assert_eq!(other, dir.path().join(kept));
+            assert_eq!(fs::read(other).unwrap(), before);
+            assert_eq!(fs::read(&file).unwrap(), text.as_bytes());
+        }
+        assert!(write_over(&dir.path().join("gone.png"), b"new").is_err());
+        assert_eq!(names(dir.path()).len(), 3, "{:?}", names(dir.path()));
+    }
+
+    /// As a player does that has the file open.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_is_not_written_over_and_nothing_is_left_behind() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        fs::write(&file, b"one").unwrap();
+        // Others may read it, and not write or delete it.
+        let held = OpenOptions::new().read(true).share_mode(1).open(&file);
+        assert!(write_over(&file, b"two").is_err());
+        drop(held);
+        assert_eq!(names(dir.path()), ["a.png"]);
+        assert_eq!(fs::read(&file).unwrap(), b"one");
+    }
+
+    #[test]
+    fn an_exact_name_replaces_no_other_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        fs::write(at("mine.png"), b"mine").unwrap();
+        fs::write(at("other.png"), b"other").unwrap();
+        fs::create_dir(at("folder")).unwrap();
+        for taken in ["other.png", "folder"] {
+            let error = rename_new(&at("mine.png"), &at(taken)).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::AlreadyExists, "{taken}");
+        }
+        assert_eq!(fs::read(at("other.png")).unwrap(), b"other");
+        rename_new(&at("mine.png"), &at("Mine.png")).unwrap();
+        rename_new(&at("Mine.png"), &at("free.png")).unwrap();
+        assert_eq!(names(dir.path()), ["folder", "free.png", "other.png"]);
+        assert!(rename_new(&at("gone.png"), &at("new.png")).is_err());
+        assert!(!at("new.png").exists());
     }
 
     #[test]

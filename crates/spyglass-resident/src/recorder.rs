@@ -6,7 +6,7 @@ use spyglass_core::{
     files,
     inbox::{Inbox, Kind, NewEntry},
     log, mp4,
-    recording::{line, place_separate, separate_stem, AudioJob, Job, Report, Request},
+    recording::{line, place_sources, separate_stem, AudioJob, Job, Report, Request, Transcript},
 };
 use spyglass_platform::Monitor;
 use spyglass_ui_model::{backend::Wake, flow::Event};
@@ -32,6 +32,13 @@ pub enum Work {
 }
 
 impl Work {
+    pub fn transcript(&self) -> Option<&Transcript> {
+        match self {
+            Self::Video(job) => job.transcript.as_ref(),
+            Self::Audio(job) => job.transcript.as_ref(),
+        }
+    }
+
     fn request(&self) -> Request {
         match self {
             Self::Video(job) => Request::Start(job.clone()),
@@ -149,6 +156,11 @@ impl Recorder {
         }
     }
 
+    /// What was asked for after the recording.
+    pub fn transcript(&self) -> Option<&Transcript> {
+        self.work.transcript()
+    }
+
     /// What happened since the last look, and when to look again for silence.
     pub fn look(&mut self, now: Instant) -> (Vec<Event>, Duration) {
         let mut events = Vec::new();
@@ -225,14 +237,15 @@ fn rescue(work: &Work) -> Option<PathBuf> {
     settle(temporary);
     let path =
         files::name_new(temporary, folder, stem, extension).unwrap_or_else(|_| temporary.clone());
+    let mut sources = Vec::new();
     if let Work::Audio(j) = work {
         let single = |(i, source): (usize, &AudioSource)| {
             let name = format!("{}.m4a", separate_stem(temporary, i + 1));
-            (folder.join(name), source.label().to_owned())
+            (folder.join(name), source.clone())
         };
         let singles: Vec<_> = j.sources.iter().enumerate().map(single).collect();
         singles.iter().for_each(|(file, _)| settle(file));
-        place_separate(&path, &singles);
+        sources = place_sources(&path, singles);
     }
     let (inbox, entry) = match work {
         Work::Video(j) => {
@@ -260,6 +273,16 @@ fn rescue(work: &Work) -> Option<PathBuf> {
     };
     if let Err(e) = Inbox::new(inbox).leave(&entry) {
         log::failed("Adding a recording to the history", e);
+    }
+    if let Some(transcript) = work.transcript() {
+        match transcript.queue(&path, sources, entry.time_ms, &entry.app) {
+            Ok(_) => {
+                if let Err(e) = spyglass_platform::work::start_ai_work() {
+                    log::failed("Starting the work on a transcript", e);
+                }
+            }
+            Err(e) => log::failed("Asking for a transcript", e),
+        }
     }
     Some(path)
 }

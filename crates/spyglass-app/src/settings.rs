@@ -1,4 +1,5 @@
 //! The settings window: one search, a short page, and more with the Advanced switch.
+mod ai;
 pub mod keys;
 mod rows;
 pub mod store;
@@ -6,6 +7,7 @@ pub mod store;
 mod tests;
 
 use crate::{
+    ai::parts::PartsList,
     page::{Leave, Notice, Page, Wish},
     plugins::PluginsPage,
     services::Services,
@@ -21,7 +23,7 @@ use eframe::egui::{
 };
 use spyglass_core::{
     registry::Problem,
-    settings::{catalogue, search, Page as Section, SettingInfo, SettingsError, Theme},
+    settings::{catalogue, search, Page as Section, SettingInfo, Settings, SettingsError, Theme},
 };
 use spyglass_ui_model::{
     icons::Icon,
@@ -32,6 +34,7 @@ use std::{path::PathBuf, sync::Arc};
 const SIZE: Vec2 = vec2(720.0, 640.0);
 /// Wait this long after the last change before writing the file.
 const PAUSE: f64 = 0.3;
+const TIPS: &str = "https://ko-fi.com/mimocode";
 
 /// These are in the settings file, but no program acts on them yet. A control that does nothing
 /// would be a lie, so they are left out.
@@ -45,6 +48,7 @@ const PLUGIN_WORDS: &str = "plugins addons add-ons extensions effects filters de
 enum Tab {
     #[default]
     Settings,
+    Ai,
     Plugins,
 }
 
@@ -54,6 +58,7 @@ pub struct SettingsPage {
     advanced: bool,
     rows: rows::Rows,
     plugins: PluginsPage,
+    parts: PartsList,
     /// Time of the last change that is not saved yet.
     changed: Option<f64>,
     saving: Work<Option<Status>>,
@@ -79,6 +84,7 @@ impl Default for SettingsPage {
             advanced: false,
             rows: rows::Rows::default(),
             plugins: PluginsPage::default(),
+            parts: PartsList::default(),
             changed: None,
             saving: Work::default(),
             status: None,
@@ -177,9 +183,19 @@ impl SettingsPage {
 
     fn top(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            for (tab, label) in [(Tab::Settings, "Settings"), (Tab::Plugins, "Plugins")] {
+            let narrow = ui.available_width() < 560.0;
+            for (tab, label) in [
+                (Tab::Settings, "Settings"),
+                (Tab::Ai, "Text and AI"),
+                (Tab::Plugins, "Plugins"),
+            ] {
                 let on = self.tab == tab && self.text.is_empty();
-                if chip(ui, label, label, on).clicked() {
+                let shown = if narrow && tab == Tab::Ai {
+                    "AI"
+                } else {
+                    label
+                };
+                if chip(ui, shown, label, on).clicked() {
                     self.tab = tab;
                     self.text.clear();
                 }
@@ -280,6 +296,10 @@ impl SettingsPage {
 
     fn sections(&mut self, ui: &mut Ui, services: &Arc<Services>) {
         for section in Section::ALL {
+            // They have a page of their own.
+            if section == Section::Ai {
+                continue;
+            }
             let items: Vec<_> = catalogue()
                 .iter()
                 .filter(|i| i.page == section && is_offered(i) && (self.advanced || !i.advanced))
@@ -304,6 +324,97 @@ impl SettingsPage {
         if !self.advanced {
             muted(ui, "Turn on Advanced at the top to see more settings.");
         }
+        ui.add_space(8.0);
+        muted(ui, "Spyglass is free. A tip pays for time and costs.");
+        let tip = Action::new(Icon::Share, "Leave a tip on Ko-fi");
+        if tip.show(ui).clicked() {
+            // The file manager hands a web address to the browser.
+            if let Err(error) = services.desktop.open_file(TIPS.as_ref()) {
+                self.notice.set(error.to_string());
+            }
+        }
+    }
+
+    /// The page "Text and AI": the most used first.
+    fn ai(&mut self, ui: &mut Ui, services: &Arc<Services>) {
+        const GROUPS: [(&str, &[&str]); 7] = [
+            (
+                "Transcripts",
+                &[
+                    "ai.speech_model",
+                    "ai.language",
+                    "ai.transcribe_audio",
+                    "ai.transcribe_video",
+                    "ai.name_recordings",
+                    "ai.transcript_folder",
+                ],
+            ),
+            (
+                "Text and descriptions",
+                &[
+                    "ai.text_level",
+                    "ai.new_pictures",
+                    "ai.format",
+                    "ai.describe_in",
+                    "ai.categories",
+                ],
+            ),
+            ("On this computer", &[]),
+            ("Folders and Explorer", &["ai.watched", "ai.explorer_menu"]),
+            (
+                "Speed and memory",
+                &[
+                    "ai.speed_asked",
+                    "ai.speed_automatic",
+                    "ai.keep_loaded_minutes",
+                    "ai.pause_on_battery",
+                    "ai.pause_while_recording",
+                    "ai.use_graphics_card",
+                ],
+            ),
+            (
+                "Online",
+                &[
+                    "ai.online.service",
+                    "ai.online.first",
+                    "ai.online.automatic",
+                    "ai.online.model",
+                ],
+            ),
+            (
+                "Assistants",
+                &[
+                    "ai.agents.on",
+                    "ai.agents.look",
+                    "ai.agents.work",
+                    "ai.agents.capture",
+                    "ai.agents.change",
+                    "ai.agents.folders",
+                ],
+            ),
+        ];
+        for (heading, ids) in GROUPS {
+            controls::heading(ui, heading);
+            controls::card(ui, |ui| {
+                if ids.is_empty() {
+                    muted(ui, "Downloaded only when you ask for it.");
+                    self.parts.show(ui, services);
+                }
+                if heading == "Assistants" {
+                    self.rows.ai.connect(ui, services);
+                    ui.add_space(8.0);
+                }
+                for (i, id) in ids.iter().enumerate() {
+                    if let Some(item) = catalogue().iter().find(|item| item.id == *id) {
+                        if i > 0 {
+                            ui.add_space(6.0);
+                        }
+                        self.row(ui, services, item);
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        }
     }
 
     fn row(&mut self, ui: &mut Ui, services: &Arc<Services>, item: &'static SettingInfo) {
@@ -311,12 +422,22 @@ impl SettingsPage {
         let mut settings = before.clone();
         self.rows
             .show(ui, services, item, &mut settings, self.status.as_ref());
+        self.changed_to(ui.ctx(), services, before, settings);
+    }
+
+    fn changed_to(
+        &mut self,
+        ctx: &Context,
+        services: &Services,
+        before: Settings,
+        settings: Settings,
+    ) {
         if settings != before {
             if settings.theme != before.theme {
-                follow_theme(ui.ctx(), settings.theme);
+                follow_theme(ctx, settings.theme);
             }
             services.settings.change(|s| *s = settings);
-            self.changed = Some(ui.input(|i| i.time));
+            self.changed = Some(ctx.input(|i| i.time));
         }
     }
 }
@@ -333,6 +454,7 @@ impl Page for SettingsPage {
     }
 
     fn unseen(&mut self) {
+        self.parts.unseen();
         self.rows.close_sounds();
     }
 
@@ -384,6 +506,7 @@ impl Page for SettingsPage {
                 let area = ScrollArea::vertical().id_salt(match place {
                     (Tab::Settings, true) => "settings",
                     (Tab::Plugins, true) => "plugins",
+                    (Tab::Ai, true) => "ai",
                     _ => "found",
                 });
                 area.auto_shrink(false).show(ui, |ui| {
@@ -394,12 +517,22 @@ impl Page for SettingsPage {
                         ui.add_enabled_ui(usable, |ui| self.found(ui, services));
                     } else if self.tab == Tab::Plugins {
                         self.plugins.show(ui, services);
+                    } else if self.tab == Tab::Ai {
+                        ui.add_enabled_ui(usable, |ui| self.ai(ui, services));
                     } else {
                         ui.add_enabled_ui(usable, |ui| self.sections(ui, services));
                     }
                 });
             });
         self.rows.end_pass();
+        if self.tab != Tab::Ai || !self.text.is_empty() {
+            self.parts.unseen();
+        }
+        let before = services.settings.get();
+        let mut settings = before.clone();
+        self.rows.ai.hear(services, &mut settings);
+        self.rows.ai.consent(&ctx, &mut settings);
+        self.changed_to(&ctx, services, before, settings);
         if self.tab == Tab::Settings || !self.text.is_empty() {
             // A plugin file can be dropped on this page as well.
             let installed = self
@@ -411,7 +544,7 @@ impl Page for SettingsPage {
                 self.text.clear();
             }
         }
-        Vec::new()
+        std::mem::take(&mut self.rows.ai.wishes)
     }
 
     fn may_close(&mut self, ctx: &Context, services: &Arc<Services>) -> Leave {

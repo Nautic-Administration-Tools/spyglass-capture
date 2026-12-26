@@ -24,6 +24,20 @@ use std::{io::Read, net::SocketAddr, sync::Arc, time::Duration};
 use transport::{Fault, Flight};
 use url::Url;
 
+/// The proxy for an encrypted connection to `host`, such as `http://name:password@proxy.example:8080`,
+/// as the environment or the system says. For other parts of Spyglass that use the internet.
+pub fn proxy_for(host: &str) -> Option<String> {
+    let proxy = proxy::find(true, host).ok().flatten()?;
+    let login = proxy.login.map_or(String::new(), |l| {
+        let (name, password) = l.expose().split_once(':').unwrap_or((l.expose(), ""));
+        let safe = |t: &str| {
+            percent_encoding::utf8_percent_encode(t, percent_encoding::NON_ALPHANUMERIC).to_string()
+        };
+        format!("{}:{}@", safe(name), safe(password))
+    });
+    Some(format!("http://{login}{}:{}", proxy.host, proxy.port))
+}
+
 /// Finds the addresses of a server name and port.
 pub type Lookup = Arc<dyn Fn(&str, u16) -> std::io::Result<Vec<SocketAddr>> + Send + Sync>;
 

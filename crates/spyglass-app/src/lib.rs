@@ -3,6 +3,7 @@
 //! with the plugins.
 #[cfg(test)]
 mod accessible;
+pub mod ai;
 pub mod audio;
 pub mod demo;
 pub mod desktop;
@@ -10,6 +11,7 @@ pub mod edit;
 pub mod fields;
 pub mod history;
 pub mod home;
+mod overwrite;
 pub mod page;
 pub mod picture;
 pub mod plugins;
@@ -22,4 +24,5 @@ pub mod studio;
 #[cfg(test)]
 mod testing;
 pub mod theme;
+pub mod transcript;
 pub mod work;

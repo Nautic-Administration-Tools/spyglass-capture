@@ -8,7 +8,7 @@ fn main() -> std::process::ExitCode {
     let report = spyglass_recorder::serve(
         std::io::BufReader::new(std::io::stdin()),
         std::io::stdout(),
-        &mut devices::Real,
+        &mut devices::Real::default(),
     );
     match report {
         Some(Report::Failed { .. }) => std::process::ExitCode::FAILURE,
@@ -19,15 +19,28 @@ fn main() -> std::process::ExitCode {
 #[cfg(windows)]
 mod devices {
     use anyhow::Result;
-    use spyglass_core::{recording::Job, Rect};
+    use spyglass_core::{
+        recording::Job,
+        video::{Camera, Webcam},
+    };
     use spyglass_platform::{
-        recording::{Clock, Encoder, Film, Pictures, SoundSystem},
+        recording::{Clock, Encoder, Film, Inset, Pictures, Rate, SoundSystem},
         CardFilm, ScreenPictures, Shape, SystemClock, SystemSound, Writer,
     };
-    use spyglass_recorder::{fit::Fit, recording::FPS, Devices};
+    use spyglass_recorder::{fit::Fit, Devices};
     use std::{path::Path, rc::Rc};
 
-    pub struct Real;
+    #[derive(Default)]
+    pub struct Real {
+        webcam: Option<Inset>,
+    }
+
+    fn rate(job: &Job) -> Rate {
+        Rate {
+            fps: job.options.frame_rate,
+            quality: job.options.quality,
+        }
+    }
 
     impl Devices for Real {
         fn clock(&mut self) -> Rc<dyn Clock> {
@@ -39,18 +52,37 @@ mod devices {
             Ok(Rc::new(SystemSound::new()?))
         }
 
-        fn pictures(&mut self, area: Rect) -> Result<Box<dyn Pictures>> {
-            Ok(Box::new(ScreenPictures::of_area(area, true)?))
+        fn cameras(&mut self) -> Result<Vec<Camera>> {
+            spyglass_platform::cameras()
+        }
+
+        fn open_webcam(&mut self, webcam: &Webcam) {
+            self.webcam = Some(Inset {
+                feed: spyglass_platform::open_camera(webcam.camera.clone()),
+                corner: webcam.corner,
+                size: webcam.size,
+            });
+        }
+
+        fn webcam_trouble(&self) -> Option<String> {
+            self.webcam.as_ref()?.feed.trouble()
+        }
+
+        fn pictures(&mut self, job: &Job) -> Result<Box<dyn Pictures>> {
+            let pictures =
+                ScreenPictures::of_area(job.area, job.options.cursor, self.webcam.as_ref())?;
+            Ok(Box::new(pictures))
         }
 
         fn fast_film(&mut self, job: &Job, sound: bool) -> Option<Result<Box<dyn Film>>> {
-            let film = CardFilm::of_area(job.area, true, |(width, height)| {
-                let fit = Fit::of(width, height);
+            let (cursor, webcam) = (job.options.cursor, self.webcam.as_ref());
+            let film = CardFilm::of_area(job.area, cursor, webcam, |(width, height)| {
+                let fit = Fit::within(width, height, job.options.size);
                 Shape {
                     path: &job.temporary,
                     size: fit.size,
                     shown: fit.shown,
-                    fps: FPS,
+                    rate: rate(job),
                     sound,
                 }
             });
@@ -64,7 +96,7 @@ mod devices {
             sound: bool,
             hardware: bool,
         ) -> Result<Box<dyn Encoder>> {
-            let writer = Writer::create(&job.temporary, size, FPS, sound, hardware)?;
+            let writer = Writer::create(&job.temporary, size, rate(job), sound, hardware)?;
             Ok(Box::new(writer))
         }
 

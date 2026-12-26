@@ -77,6 +77,8 @@ fn the_note_comes_first_and_then_the_sources_are_saved_before_the_start() {
     stage.wait_for("Teams is already part of all sound of this computer");
     stage.click("Also keep each source in its own file");
     stage.until("saved", |_| file(&world).audio.separate_files);
+    stage.click("Write a transcript afterwards");
+    stage.until("saved", |_| file(&world).ai.transcribe_audio);
     assert!(!asked(&world, Question::StartAudio));
     stage.click("Start recording");
     stage.until("asked", |_| asked(&world, Question::StartAudio));
@@ -173,6 +175,7 @@ fn everything_is_reached_with_the_keyboard() {
         "My microphone",
         "Teams",
         "Also keep each source in its own file",
+        "Write a transcript afterwards",
         "Start recording",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");

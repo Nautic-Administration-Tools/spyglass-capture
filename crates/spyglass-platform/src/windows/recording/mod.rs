@@ -1,6 +1,7 @@
 //! Recording with Windows.Graphics.Capture, WASAPI and Media Foundation.
 #[cfg(feature = "bench")]
 mod bench;
+mod camera;
 mod card;
 mod codec;
 mod device;
@@ -17,6 +18,7 @@ mod live;
 
 #[cfg(feature = "bench")]
 pub use bench::{made_up_film, made_up_pictures, page, usage};
+pub use camera::{cameras, open_camera};
 pub use card::{CardFilm, Shape};
 pub use probe::probe;
 pub use screen::ScreenPictures;

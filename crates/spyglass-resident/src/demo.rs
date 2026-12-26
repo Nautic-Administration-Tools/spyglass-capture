@@ -1,4 +1,4 @@
-//! `SPYGLASS_DEMO=overlay|panel|countdown|recording|audio`: draws the real windows of the resident, over a
+//! `SPYGLASS_DEMO=overlay|panel|countdown|recording|audio|video`: draws the real windows of the resident, over a
 //! fictional desktop where one is needed, into PNG files. No window opens and nothing of the real screen is read. `SPYGLASS_SHOTS` is the
 //! folder; without it the pictures go to `shots`. The home window belongs to `spyglass-studio`.
 pub mod picture;
@@ -26,8 +26,9 @@ pub fn write(view: &str) -> Result<()> {
         "countdown" => countdown(),
         "recording" => recording(),
         "audio" => audio(),
+        "video" => video(),
         "home" => bail!("Start spyglass-studio with SPYGLASS_DEMO=home for the home window"),
-        _ => bail!("SPYGLASS_DEMO is overlay, panel, countdown, recording or audio"),
+        _ => bail!("SPYGLASS_DEMO is overlay, panel, countdown, recording, audio or video"),
     }
 }
 
@@ -249,6 +250,69 @@ fn audio() -> Result<()> {
             pictures.push(panel::draw(&state, Available::ALL, attention, &fonts, p, 1.5).pixmap);
         }
         stack("audio", &pictures, dark)?;
+    }
+    Ok(())
+}
+
+/// The window before a video: looking for cameras, without one, with the webcam on and with
+/// more sources.
+fn video() -> Result<()> {
+    use crate::video_setup;
+    use spyglass_core::{audio::AudioSource, settings::Settings, video::Camera};
+    use spyglass_ui_model::flow::{SetupAction, VideoChoices, VideoSetup, VideoTarget};
+    let fonts = Fonts::default();
+    let target = VideoTarget {
+        area: Rect::new(150, 190, 1280, 720),
+        ..VideoTarget::default()
+    };
+    let cameras = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| Camera {
+                id: (*n).into(),
+                name: (*n).into(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let looking = VideoSetup::new(target.clone(), VideoChoices::from(&Settings::default()));
+    let mut none = looking.clone();
+    none.found(Vec::new());
+    let mut settings = Settings::default();
+    settings.video.webcam.on = true;
+    let mut webcam = VideoSetup::new(target.clone(), VideoChoices::from(&settings));
+    webcam.found(cameras(&["Integrated Camera", "Desk camera"]));
+    let app = |name: &str| AudioSource::App {
+        program: format!("{name}.exe"),
+        name: name.into(),
+    };
+    settings.video_countdown = 7;
+    settings.video_sounds = vec![
+        AudioSource::DefaultSpeakers,
+        AudioSource::DefaultMicrophone,
+        app("Teams"),
+        app("Harbour radio"),
+        AudioSource::Microphone {
+            id: "1".into(),
+            name: "Headset microphone (Wireless Audio Device)".into(),
+        },
+    ];
+    let mut many = VideoSetup::new(target, VideoChoices::from(&settings));
+    many.found(cameras(&[
+        "Conference room camera with a long name (USB 2.0 Video Device)",
+    ]));
+    for dark in [false, true] {
+        let p = palette(dark);
+        let states = [
+            (&looking, None, SetupAction::Record),
+            (&none, None, SetupAction::Webcam),
+            (&webcam, Some(0), SetupAction::Cancel),
+            (&many, None, SetupAction::Record),
+        ];
+        let pictures: Vec<_> = states
+            .into_iter()
+            .map(|(s, hover, focus)| video_setup::draw(s, hover, Some(focus), &fonts, p, 1.5).0)
+            .collect();
+        stack("video", &pictures, dark)?;
     }
     Ok(())
 }

@@ -43,6 +43,6 @@ mod view;
 mod widgets;
 
 pub use bars::host_row;
-pub use editor::{Editor, EditorAction, HostButton, Offers, SaveState};
+pub use editor::{is_narrow, Editor, EditorAction, HostButton, Offers, SaveState};
 pub use tools::Tool;
 pub use widgets::edge;

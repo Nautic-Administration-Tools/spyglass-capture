@@ -7,7 +7,8 @@ use std::path::Path;
 const APPLICATION_ID: i64 = 0x5350_4743;
 
 /// Step N brings version N to N + 1. Never edit a released step; add a new one.
-pub(super) const MIGRATIONS: &[&str] = &["
+pub(super) const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE captures (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         path TEXT NOT NULL,
@@ -27,7 +28,25 @@ pub(super) const MIGRATIONS: &[&str] = &["
     CREATE INDEX captures_by_time ON captures (time_ms DESC, id DESC);
     CREATE TABLE counter (value INTEGER NOT NULL);
     INSERT INTO counter VALUES (0);
-"];
+",
+    "
+    CREATE TABLE results (
+        id TEXT PRIMARY KEY,
+        path TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        check_it INTEGER NOT NULL,
+        search TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX results_by_path ON results (path);
+    CREATE TABLE tags (
+        result TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (result, tag)
+    ) WITHOUT ROWID;
+    CREATE INDEX tags_by_name ON tags (tag);
+",
+];
 
 /// Reads before it writes, so a damaged or foreign file stays as it is.
 pub(super) fn prepare(

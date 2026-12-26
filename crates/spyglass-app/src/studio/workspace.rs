@@ -1,6 +1,7 @@
 //! The editor window: the tools, the capture, and the history as a strip below it.
-mod card;
 mod import;
+mod recording;
+mod side;
 #[cfg(test)]
 mod tests;
 mod views;
@@ -8,7 +9,7 @@ mod views;
 use super::home_page::{answer, LEAVE};
 use crate::{
     edit::EditPage,
-    history::{HistoryPage, Picked},
+    history::{self, HistoryPage, Picked},
     home::Resident,
     page::{Leave, Page, Wish},
     recovery::is_same,
@@ -17,7 +18,7 @@ use crate::{
 };
 use eframe::egui::{Context, Event, Key, Modifiers, Ui, Vec2, ViewportCommand};
 use import::{import, Imported, Source, PICTURES};
-use spyglass_core::history::Kind;
+use spyglass_core::history::{Entry, Kind};
 use spyglass_ui_model::{commands::CommandId, studio::Question, studio::View};
 use std::{
     path::{Path, PathBuf},
@@ -36,12 +37,27 @@ const LOW: f32 = 340.0;
 const HISTORY: usize = 0;
 const OPEN: usize = 1;
 const CAPTURE: usize = 2;
+const SETTINGS: usize = 3;
+/// The last one, and only beside a picture.
+const TEXT: usize = 4;
 
 /// A capture that is wanted, and what to say about it.
 #[derive(Clone)]
 struct Target {
     file: PathBuf,
     welcome: Option<String>,
+    /// A video or sound recording: it has no editor.
+    recording: Option<Entry>,
+}
+
+impl Target {
+    fn picture(file: PathBuf, welcome: Option<String>) -> Self {
+        Self {
+            file,
+            welcome,
+            recording: None,
+        }
+    }
 }
 
 pub struct Workspace {
@@ -51,13 +67,14 @@ pub struct Workspace {
     current: Option<EditPage>,
     /// The history, shown as the strip.
     history: HistoryPage,
-    /// The sound recording whose card is open, and what it said last.
-    recording: Option<card::Card>,
+    /// The video or sound recording that is shown in place of a picture.
+    recording: Option<recording::Recording>,
     /// The capture that takes the place of this one, as soon as this one is saved.
     target: Option<Target>,
     /// That capture, while the user answers why this one cannot be saved.
     blocked: Option<Target>,
     strip_hidden: bool,
+    side: side::Side,
     /// The dialog for "Open file".
     choosing: Work<Option<PathBuf>>,
     importing: Work<Imported>,
@@ -83,6 +100,7 @@ impl Workspace {
             target: None,
             blocked: None,
             strip_hidden: false,
+            side: side::Side::default(),
             choosing: Work::default(),
             importing: Work::default(),
             resident: Resident::Unknown,
@@ -133,6 +151,17 @@ impl Workspace {
     }
 
     fn has(&self, file: &Path) -> bool {
+        if self
+            .recording
+            .as_ref()
+            .is_some_and(|r| r.entry.path == file)
+        {
+            return true;
+        }
+        let document = self.side.document.as_ref();
+        if document.is_some_and(|d| d.path == file) {
+            return true;
+        }
         let view = View::Edit(file.to_path_buf());
         self.current.as_ref().is_some_and(|c| c.shows(&view))
     }
@@ -155,12 +184,35 @@ impl Workspace {
                 Leave::Yes => {}
             }
         }
+        // Edits of a sound recording are asked about first.
+        if let Some(recording) = &mut self.recording {
+            match recording.may_leave(ctx) {
+                Leave::Wait => return None,
+                Leave::No => {
+                    self.target = None;
+                    return None;
+                }
+                Leave::Yes => {}
+            }
+        }
         self.target = None;
+        ctx.request_repaint();
+        self.drop_document();
+        if let Some(entry) = target.recording {
+            self.current = None;
+            if entry.kind == Kind::Document {
+                self.recording = None;
+                self.show_document(entry);
+                return None;
+            }
+            self.recording = Some(recording::Recording::new(entry));
+            return None;
+        }
+        self.recording = None;
         self.current = Some(match target.welcome {
             Some(text) => EditPage::made_with(target.file.clone(), text),
             None => EditPage::new(target.file.clone()),
         });
-        ctx.request_repaint();
         Some(Wish::Opened(target.file))
     }
 
@@ -225,14 +277,14 @@ impl Workspace {
         }
         match self.importing.take() {
             Some(Ok((file, welcome))) => {
-                self.request(services, Target { file, welcome }, wishes);
+                self.request(services, Target::picture(file, welcome), wishes);
             }
             Some(Err(problem)) => self.say(problem.message),
             None => {}
         }
     }
 
-    /// Ctrl+O, a dropped picture, and Ctrl+V when no editor is there to hear it.
+    /// Ctrl+O, Ctrl+F, a dropped picture, and Ctrl+V when no editor is there to hear it.
     fn input(&mut self, ctx: &Context, services: &Arc<Services>) {
         if ctx.memory(|m| m.top_modal_layer().is_some()) {
             return;
@@ -240,12 +292,17 @@ impl Workspace {
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
             self.choose(ctx, services);
         }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+            self.strip_hidden = false;
+            self.history.find();
+        }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
         if let Some(file) = dropped {
             self.bring_in(ctx, services, Source::File(file));
         }
         let editor = self.current.as_ref().is_some_and(EditPage::is_open);
-        if editor || ctx.text_edit_focused() {
+        let sound = self.recording.as_ref().is_some_and(|r| r.takes_paste());
+        if editor || sound || ctx.text_edit_focused() {
             return;
         }
         let events = ctx.input(|i| i.events.clone());
@@ -280,6 +337,8 @@ impl Workspace {
             HISTORY => wishes.push(Wish::Open(View::History)),
             OPEN => self.choose(ctx, services),
             CAPTURE => self.capture(ctx, services),
+            SETTINGS => wishes.push(Wish::Open(View::Settings)),
+            TEXT => self.side.text_open = !self.side.text_open,
             _ => {}
         }
         ctx.request_repaint();
@@ -297,18 +356,10 @@ impl Workspace {
             Picked::Open(entry) if !entry.path.exists() => {
                 self.say("That file was moved or deleted. Right-click it to find it.".into());
             }
-            // It has no picture, so the editor must not try to open it.
-            Picked::Open(entry) if entry.kind == Kind::Audio => {
-                self.recording = Some(card::Card::new(entry));
-            }
-            Picked::Open(entry) if entry.kind != Kind::Image => {
-                self.history.open_outside(ctx, services, &entry.path);
-            }
             Picked::Open(entry) => {
-                let target = Target {
-                    file: entry.path,
-                    welcome: None,
-                };
+                let mut target = Target::picture(entry.path.clone(), None);
+                // It has no picture, so the editor must not try to open it.
+                target.recording = (entry.kind != Kind::Image).then_some(*entry);
                 self.request(services, target, wishes);
             }
             // Its file is in the recycle bin, so the editor lets it go.
@@ -316,6 +367,10 @@ impl Workspace {
                 let shown = self.current.as_ref();
                 if shown.is_some_and(|c| c.file() == file && c.is_idle()) {
                     self.current = None;
+                }
+                self.recording.take_if(|r| r.entry.path == file);
+                if self.side.document.as_ref().is_some_and(|d| d.path == file) {
+                    self.drop_document();
                 }
             }
         }
@@ -348,10 +403,7 @@ impl Workspace {
                     ctx.request_repaint();
                 }
                 Wish::Open(View::Edit(file)) => {
-                    let target = Target {
-                        file,
-                        welcome: None,
-                    };
+                    let target = Target::picture(file, None);
                     self.request(services, target, &mut wishes);
                 }
                 Wish::Host(button) => self.pressed(ctx, services, button, &mut wishes),
@@ -369,7 +421,8 @@ impl Workspace {
     /// Tells the other windows what is in this editor, and names the window.
     fn announce(&mut self, ctx: &Context, services: &Services) {
         let mut files: Vec<&Path> = self.current.iter().map(EditPage::file).collect();
-        files.extend(self.target.iter().map(|t| t.file.as_path()));
+        let coming = self.target.iter().filter(|t| t.recording.is_none());
+        files.extend(coming.map(|t| t.file.as_path()));
         services.set_editing(self.number, &files);
         let title = self.title();
         if title != self.titled {
@@ -381,9 +434,15 @@ impl Workspace {
 
 impl Page for Workspace {
     fn title(&self) -> String {
-        match &self.current {
-            Some(current) => current.title(),
-            None => "Editor - Spyglass Capture".into(),
+        match (&self.current, &self.recording) {
+            (Some(current), _) => current.title(),
+            (None, Some(shown)) => {
+                format!("{} - Spyglass Capture", history::name(&shown.entry))
+            }
+            (None, None) => match &self.side.document {
+                Some(entry) => format!("{} - Spyglass Capture", history::name(entry)),
+                None => "Editor - Spyglass Capture".into(),
+            },
         }
     }
 
@@ -409,10 +468,7 @@ impl Page for Workspace {
         match view {
             View::Edit(file) if self.has(file) => self.target = None,
             View::Edit(file) if idle => {
-                self.target = Some(Target {
-                    file: file.clone(),
-                    welcome: None,
-                });
+                self.target = Some(Target::picture(file.clone(), None));
                 // So that no other window opens it in the meantime.
                 if let Some(services) = &self.services {
                     let mut files: Vec<&Path> = self.current.iter().map(EditPage::file).collect();
@@ -440,6 +496,7 @@ impl Page for Workspace {
     }
 
     fn may_close(&mut self, ctx: &Context, services: &Arc<Services>) -> Leave {
+        self.side.flush();
         // A picture that is being brought in must reach the disk.
         if self.importing.is_running() {
             ctx.request_repaint_after_secs(0.03);
@@ -456,6 +513,12 @@ impl Page for Workspace {
                 }
             }
         }
+        if let Some(recording) = &mut self.recording {
+            match recording.may_leave(ctx) {
+                Leave::Yes => {}
+                other => return other,
+            }
+        }
         let leave = self.history.may_close(ctx, services);
         match leave {
             Leave::Yes => services.set_editing(self.number, &[]),
@@ -465,9 +528,16 @@ impl Page for Workspace {
         leave
     }
 
+    fn unseen(&mut self) {
+        self.side.unseen();
+    }
+
     fn stays(&mut self) {
         if let Some(current) = &mut self.current {
             current.stays();
+        }
+        if let Some(recording) = &mut self.recording {
+            recording.stays();
         }
         self.history.stays();
     }

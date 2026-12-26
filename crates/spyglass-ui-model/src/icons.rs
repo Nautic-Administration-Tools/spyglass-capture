@@ -58,6 +58,8 @@ pub enum Icon {
     Copy,
     Edit,
     SaveAs,
+    /// A diskette, for writing over the file itself.
+    Save,
     Share,
     Pin,
     ShowPanel,
@@ -98,7 +100,7 @@ pub fn colour(icon: Icon, p: &Palette) -> Rgb {
             pick([118, 62, 176], [200, 162, 255])
         }
         Icon::CaptureText | Icon::Edit | Icon::OpenEditor => pick([176, 82, 0], [255, 178, 102]),
-        Icon::SaveAs | Icon::Check | Icon::CaptureVideo => p.good,
+        Icon::SaveAs | Icon::Save | Icon::Check | Icon::CaptureVideo => p.good,
         Icon::RecordAudio => pick([124, 78, 40], [226, 182, 142]),
         Icon::Speakers => pick([32, 96, 190], [124, 182, 255]),
         Icon::Play => p.accent,
@@ -299,6 +301,21 @@ pub fn shapes(icon: Icon) -> Vec<Shape> {
             pen.block(7.0, 1.5, 2.0, 6.0, 0.0);
             pen.fill(&[(3.8, 6.6), (12.2, 6.6), (8.0, 11.0)]);
             pen.line(&[(2.0, 10.0), (2.0, 14.0), (14.0, 14.0), (14.0, 10.0)], 1.8);
+        }
+        Icon::Save => {
+            pen.line(
+                &[
+                    (2.2, 2.2),
+                    (11.2, 2.2),
+                    (13.8, 4.8),
+                    (13.8, 13.8),
+                    (2.2, 13.8),
+                    (2.2, 2.2),
+                ],
+                1.6,
+            );
+            pen.block(5.0, 2.2, 5.0, 3.8, 0.0);
+            pen.block(4.6, 8.6, 6.8, 5.2, 0.0);
         }
         Icon::Share => {
             pen.line(&[(12.0, 3.5), (4.0, 8.0), (12.0, 12.5)], 1.5);

@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use spyglass_core::audio::AudioNow;
+use spyglass_core::{ai::AgentRights, audio::AudioNow, Rect};
 use std::path::{Path, PathBuf};
 
 /// Names for `link`.
@@ -48,6 +48,10 @@ pub enum View {
     Audio,
     Edit(PathBuf),
     Share(PathBuf),
+    /// What runs, waits and failed in the background.
+    Work,
+    /// The rules of a folder, and which folder when it is known.
+    Rules(Option<PathBuf>),
 }
 
 impl View {
@@ -60,6 +64,8 @@ impl View {
             CommandId::OpenHistory => Self::History,
             CommandId::OpenSettings => Self::Settings,
             CommandId::RecordAudio => Self::Audio,
+            CommandId::OpenWork => Self::Work,
+            CommandId::OpenRules => Self::Rules(None),
             CommandId::Edit => Self::Edit(file?.into()),
             CommandId::Share => Self::Share(file?.into()),
             _ => return None,
@@ -75,6 +81,12 @@ impl View {
             Self::Audio => vec!["audio".into()],
             Self::Edit(file) => vec!["edit".into(), file.into()],
             Self::Share(file) => vec!["share".into(), file.into()],
+            Self::Work => vec!["work".into()],
+            Self::Rules(folder) => {
+                let mut words = vec!["rules".into()];
+                words.extend(folder.iter().map(Into::into));
+                words
+            }
         }
     }
 
@@ -94,6 +106,8 @@ impl View {
             Some("history") => Ok(Self::History),
             Some("settings") => Ok(Self::Settings),
             Some("audio") => Ok(Self::Audio),
+            Some("work") => Ok(Self::Work),
+            Some("rules") => Ok(Self::Rules(arguments.next().map(PathBuf::from))),
             Some("edit") => Ok(Self::Edit(file()?)),
             Some("share") => Ok(Self::Share(file()?)),
             _ => anyhow::bail!("Unknown window {}", name.display()),
@@ -150,6 +164,144 @@ pub struct Status {
     pub start_with_system_problem: Option<String>,
 }
 
+/// What one thing needs that an AI assistant asks for. The switches are in `AgentRights`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Right {
+    /// Only that assistants are let in at all.
+    Any,
+    Look,
+    Work,
+    Capture,
+    Change,
+    Never,
+}
+
+impl Right {
+    pub fn allowed(self, rights: &AgentRights) -> bool {
+        rights.on
+            && match self {
+                Self::Any => true,
+                Self::Look => rights.look,
+                Self::Work => rights.work,
+                Self::Capture => rights.capture,
+                Self::Change => rights.change,
+                Self::Never => false,
+            }
+    }
+
+    /// What to tell an assistant that may not. It names the switch to turn on.
+    pub fn refusal(self, rights: &AgentRights) -> String {
+        const PLACE: &str = "in Settings > Text and AI > Assistants";
+        let switch = match self {
+            _ if !rights.on => "Let AI assistants use Spyglass",
+            Self::Look => "Assistants may look at captures and text",
+            Self::Work => "Assistants may read and transcribe files",
+            Self::Capture => "Assistants may capture and record",
+            Self::Change => "Assistants may change and delete",
+            Self::Any | Self::Never => return "Assistants cannot do this.".into(),
+        };
+        format!("Not allowed. The user has to turn on \"{switch}\" {PLACE}.")
+    }
+}
+
+/// Every command has a right here, so a new command cannot be forgotten.
+pub fn right_of(command: CommandId) -> Right {
+    use CommandId as C;
+    match command {
+        C::CaptureRegion
+        | C::CaptureWindow
+        | C::CaptureFullScreen
+        | C::CaptureText
+        | C::CaptureLastRegion
+        | C::CaptureAllScreens
+        | C::CaptureDelayed
+        | C::CaptureVideo
+        | C::RecordAudio
+        | C::ToggleAudio
+        | C::StopRecording
+        | C::StopAudio
+        | C::PauseAudio
+        | C::ResumeAudio => Right::Capture,
+        // Replaces what the user has on the clipboard.
+        C::Copy => Right::Change,
+        C::Edit
+        | C::Pin
+        | C::Play
+        | C::ShowInFolder
+        | C::ShowPanel
+        | C::OpenHome
+        | C::OpenEditor
+        | C::OpenHistory
+        | C::OpenWork
+        | C::OpenRules
+        | C::OpenSettings
+        | C::OpenLogFolder => Right::Look,
+        // Sending away, writing files anywhere and ending the program stay with the user.
+        C::SaveAs | C::Share | C::Quit => Right::Never,
+    }
+}
+
+/// The part of the screen an assistant wants. Positions are pixels of the desktop.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScreenArea {
+    #[default]
+    All,
+    /// Counted from 1.
+    Monitor(usize),
+    Region(Rect),
+}
+
+/// What `spyglass-ai mcp` asks the resident for an assistant. The resident checks the switches too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AssistantQuestion {
+    Capture(ScreenArea),
+    RecordVideo(ScreenArea),
+    RecordAudio,
+    Stop { video: bool, audio: bool },
+    Recording,
+    Open(PathBuf),
+    Run(CommandId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssistantRequest {
+    pub assistant: AssistantQuestion,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VideoNow {
+    pub counting_down: bool,
+    pub started: bool,
+    pub paused: bool,
+    pub stopping: bool,
+    pub ms: u64,
+    pub notice: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AssistantAnswer {
+    /// Why it was not done: one sentence.
+    pub problem: Option<String>,
+    /// The new capture.
+    pub file: Option<PathBuf>,
+    pub width: u32,
+    pub height: u32,
+    pub video: Option<VideoNow>,
+    pub audio: Option<AudioNow>,
+}
+
+pub fn ask_assistant(folder: &Path, question: AssistantQuestion) -> Result<AssistantAnswer> {
+    let request = AssistantRequest {
+        assistant: question,
+    };
+    let answer = link::ask(folder, RESIDENT, &serde_json::to_string(&request)?)?;
+    Ok(serde_json::from_str(&answer)?)
+}
+
 pub fn ask_resident(folder: &Path, question: &Question) -> Result<Status> {
     let answer = link::ask(folder, RESIDENT, &serde_json::to_string(question)?)?;
     Ok(serde_json::from_str(&answer)?)
@@ -160,6 +312,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_command_has_a_right_and_some_are_never_for_assistants() {
+        let all = AgentRights {
+            on: true,
+            look: true,
+            work: true,
+            capture: true,
+            change: true,
+            folders: Vec::new(),
+        };
+        let never: Vec<_> = crate::commands::COMMANDS
+            .iter()
+            .filter(|c| !right_of(c.id).allowed(&all))
+            .map(|c| c.name)
+            .collect();
+        assert_eq!(never, ["result.save-as", "result.share", "app.quit"]);
+        let off = AgentRights { on: false, ..all };
+        assert!(!Right::Look.allowed(&off) && !Right::Any.allowed(&off));
+    }
+
+    #[test]
     fn views_survive_the_command_line() {
         let file = PathBuf::from("captures/Berth 9 – été.png");
         for view in [
@@ -167,6 +339,9 @@ mod tests {
             View::Editor,
             View::Settings,
             View::Audio,
+            View::Work,
+            View::Rules(None),
+            View::Rules(Some(file.clone())),
             View::Edit(file.clone()),
             View::Share(file),
         ] {

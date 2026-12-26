@@ -31,6 +31,19 @@ struct Preset {
 
 impl Editor {
     pub(crate) fn properties(&mut self, ui: &mut Ui) {
+        if let Some((number, name)) = self.tab {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let own = Button::new(Icon::Menu, "Properties").selected(true);
+                own.tip("Colour, thickness and effects.").show(ui);
+                let other = Button::new(Icon::Shared(Shared::CaptureText), name);
+                let tip = "The words in this picture, what it shows, and its tags.";
+                if other.tip(tip).show(ui).clicked() {
+                    self.ask(EditorAction::Host(number));
+                }
+            });
+            ui.add_space(4.0);
+        }
         egui::ScrollArea::vertical()
             .id_salt("properties")
             .auto_shrink(false)

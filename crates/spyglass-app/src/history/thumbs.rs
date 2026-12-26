@@ -204,10 +204,14 @@ impl Desk {
     }
 }
 
-/// A video or a sound recording.
+/// A video, a sound recording or a document.
 fn is_media(path: &Path) -> bool {
     let extension = path.extension();
-    extension.is_some_and(|e| e.eq_ignore_ascii_case("mp4") || e.eq_ignore_ascii_case("m4a"))
+    extension.is_some_and(|e| {
+        ["mp4", "m4a", "pdf"]
+            .iter()
+            .any(|known| e.eq_ignore_ascii_case(known))
+    })
 }
 
 /// The capture with its edits, so the list shows what Copy would copy.

@@ -84,6 +84,7 @@ impl App {
             self.next_fonts = None;
             self.panel = None;
             self.countdown = None;
+            self.video_setup = None;
             self.recording = None;
             self.audio_bar = None;
             self.hurry = None;

@@ -468,7 +468,7 @@ fn a_sound_recording_is_played_copied_and_deleted_with_its_separate_files() {
 }
 
 #[test]
-fn the_editor_offers_to_play_a_sound_recording() {
+fn the_editor_plays_a_sound_recording_itself() {
     let world = filled();
     recorded(&world);
     let mut stage = world.open(crate::studio::page(spyglass_ui_model::studio::View::Editor));
@@ -480,14 +480,78 @@ fn the_editor_offers_to_play_a_sound_recording() {
         .unwrap()
         .click();
     stage.wait_for("Show in folder");
-    assert!(stage.has("Audio recording"));
+    assert!(stage.has("Audio recording") && !stage.has("Close"));
+    // It plays in this window, so no other program opens.
+    stage.wait_for("Play");
     assert!(world.desktop.opened.lock().unwrap().is_empty());
-    stage.click("Play");
-    stage.until("the player", |_| {
-        !world.desktop.opened.lock().unwrap().is_empty()
-    });
-    stage.click("Close");
-    stage.until("closed", |s| !s.has("Show in folder"));
+}
+
+#[test]
+fn the_history_groups_by_month_and_type() {
+    let world = filled();
+    let (file, _) = recorded(&world);
+    let history = History::open(&world.services.paths.history_file()).unwrap();
+    // More than one part, so that the groups are whole before all of them are read.
+    for i in 0..200 {
+        let entry = NewEntry {
+            path: file.clone(),
+            time_ms: NOW - (40 + i) * 86_400_000,
+            window_title: format!("Older {i}"),
+            ..NewEntry::default()
+        };
+        history.add(&entry).unwrap();
+    }
+    let mut stage = world.open(HistoryPage::default());
+    stage.wait_for("Tide table");
+    stage.click("Group by: No groups");
+    stage.click("By month");
+    stage.wait_for("December 2026");
+    stage.wait_for("Tide table");
+    select(&mut stage, "Tide table");
+    stage.key(Modifiers::NONE, Key::End);
+    stage.wait_for("Older 199");
+    assert!(stage.has("May 2026") && !stage.has("December 2026"));
+
+    stage.key(Modifiers::NONE, Key::Home);
+    stage.click("Group by: By month");
+    stage.click("By type");
+    stage.wait_for("Pictures");
+    select(&mut stage, "Tide table");
+    stage.key(Modifiers::NONE, Key::End);
+    // The only sound comes after all pictures, although it is the newest.
+    stage.wait_for("Weekly call, ");
+    stage.wait_for("Audio");
+}
+
+/// Pictures for people to look at.
+#[test]
+fn pictures_of_groups() {
+    if !wants_shots() {
+        return;
+    }
+    for (view, name) in views() {
+        let world = filled();
+        recorded(&world);
+        let history = History::open(&world.services.paths.history_file()).unwrap();
+        let file = world.capture("older", &planner(90));
+        for i in 0..12 {
+            let entry = NewEntry {
+                path: file.clone(),
+                time_ms: NOW - (30 + i * 5) * 86_400_000,
+                window_title: format!("Berth plan {i}"),
+                ..NewEntry::default()
+            };
+            history.add(&entry).unwrap();
+        }
+        for group in ["month", "type"] {
+            let mut stage = world.open_as(HistoryPage::default(), view);
+            stage.wait_for("Tide table");
+            stage.click("Group by: No groups");
+            stage.click(&format!("By {group}"));
+            stage.settle();
+            stage.shot(&format!("history-by-{group}-{name}"));
+        }
+    }
 }
 
 #[test]

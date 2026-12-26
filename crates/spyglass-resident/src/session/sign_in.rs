@@ -105,13 +105,8 @@ impl Session {
         self.look_at_sign_in();
         let wanted = !self.sign_in.starts;
         let file = self.paths.settings_file();
-        // Read again, so that nothing that was changed meanwhile gets lost.
-        let saved = Settings::load(&file).and_then(|mut settings| {
-            settings.start_with_system = wanted;
-            settings.save(&file)
-        });
-        match saved {
-            Ok(()) => {
+        match Settings::change_soon(&file, |s| s.start_with_system = wanted) {
+            Ok(_) => {
                 self.reload_settings();
                 self.apply_sign_in(wanted);
                 if let Some(why) = self.sign_in.problem.clone() {

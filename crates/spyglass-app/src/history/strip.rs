@@ -13,8 +13,8 @@ use crate::{
     },
 };
 use eframe::egui::{
-    self, pos2, vec2, Align2, Context, EventFilter, FontId, Id, Key, Modifiers, Popup, Rect, Role,
-    ScrollArea, Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    self, pos2, vec2, Align, Align2, Context, EventFilter, FontId, Id, Key, Layout, Modifiers,
+    Popup, Rect, Role, ScrollArea, Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 use spyglass_core::history::{Entry, Kind};
 use spyglass_ui_model::{commands::CommandId, icons::Icon};
@@ -38,9 +38,38 @@ fn tile_size(low: bool) -> Vec2 {
     }
 }
 
-/// What the card of a sound recording offers.
+/// Which kinds the strip shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Show {
+    #[default]
+    All,
+    Pictures,
+    Videos,
+    Audio,
+}
+
+impl Show {
+    const ALL: [(Self, &'static str); 4] = [
+        (Self::All, "All"),
+        (Self::Pictures, "Pictures"),
+        (Self::Videos, "Videos"),
+        (Self::Audio, "Audio"),
+    ];
+
+    /// What to say when the history has none of these.
+    fn nothing(self) -> &'static str {
+        match self {
+            Self::All => "No captures yet",
+            Self::Pictures => "No pictures yet. Choose All to see the rest.",
+            Self::Videos => "No videos yet. Choose All to see the rest.",
+            Self::Audio => "No audio recordings yet. Choose All to see the rest.",
+        }
+    }
+}
+
+/// What the editor offers for a video or sound recording.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum CardAction {
+pub enum RecordingAction {
     Play,
     ShowInFolder,
     CopyFile,
@@ -48,7 +77,7 @@ pub enum CardAction {
 
 /// What the editor window does with a tile.
 pub enum Picked {
-    Open(Entry),
+    Open(Box<Entry>),
     Hide,
     /// The file of this capture went to the recycle bin, or was deleted.
     Gone(PathBuf),
@@ -56,6 +85,9 @@ pub enum Picked {
 
 #[derive(Default)]
 pub struct Strip {
+    show: Show,
+    /// The search field gets the keyboard when it is drawn next.
+    find: bool,
     offset: f32,
     width: f32,
     low: bool,
@@ -78,6 +110,16 @@ pub struct Strip {
 }
 
 impl Strip {
+    /// Empty: every kind.
+    pub(super) fn kinds(&self) -> Vec<Kind> {
+        match self.show {
+            Show::All => Vec::new(),
+            Show::Pictures => vec![Kind::Image],
+            Show::Videos => vec![Kind::Video, Kind::Animation],
+            Show::Audio => vec![Kind::Audio],
+        }
+    }
+
     pub(super) fn located(&mut self, file: &Path, place: Option<u64>) {
         if self.seek && self.current.as_deref() == Some(file) {
             if let Some(place) = place {
@@ -98,7 +140,10 @@ impl Strip {
 impl HistoryPage {
     /// True when it is known that there is no capture at all.
     pub fn is_without_captures(&self) -> bool {
-        self.unusable.is_none() && self.total == Some(0)
+        self.unusable.is_none()
+            && self.strip.show == Show::All
+            && self.text.trim().is_empty()
+            && self.total == Some(0)
     }
 
     /// A question about deleting is in front.
@@ -116,17 +161,40 @@ impl HistoryPage {
         })
     }
 
-    pub fn card_action(
+    /// Puts the keyboard in the search field of the strip.
+    pub fn find(&mut self) {
+        self.strip.find = true;
+    }
+
+    fn show_only(&mut self, show: Show) {
+        if self.strip.show != show {
+            self.strip.show = show;
+            self.start_again();
+        }
+    }
+
+    /// From the newest one that the search and the filter let through.
+    fn start_again(&mut self) {
+        self.strip.current = None;
+        self.strip.marked = None;
+        self.strip.focus = None;
+        self.strip.reveal = Some(0);
+        self.total = None;
+        self.parts.clear();
+        self.search();
+    }
+
+    pub fn recording_action(
         &mut self,
         ctx: &Context,
         services: &Arc<Services>,
         entry: &Entry,
-        action: CardAction,
+        action: RecordingAction,
     ) {
         let act = match action {
-            CardAction::Play => Act::Play,
-            CardAction::ShowInFolder => Act::ShowInFolder,
-            CardAction::CopyFile => Act::CopyFile,
+            RecordingAction::Play => Act::Play,
+            RecordingAction::ShowInFolder => Act::ShowInFolder,
+            RecordingAction::CopyFile => Act::CopyFile,
         };
         self.act_on(ctx, services, entry.clone(), act);
     }
@@ -149,18 +217,52 @@ impl HistoryPage {
                 *picked = Some(Picked::Hide);
             }
         };
+        let mut show = self.strip.show;
+        if low && !self.text.is_empty() {
+            // There is no room for the field, so nobody could see why captures are missing.
+            self.text.clear();
+            self.start_again();
+        }
         if !low {
+            let mut searched = false;
             ui.horizontal(|ui| {
-                controls::muted(ui, "Recent captures");
-                ui.add_space((ui.available_width() - 70.0).max(0.0));
-                hide(ui, &mut picked);
+                // The four kinds and "Hide" take the rest.
+                let room = ui.available_width() - 370.0;
+                if room > 330.0 {
+                    controls::muted(ui, "Recent captures");
+                    ui.add_space(6.0);
+                }
+                let width = if room > 330.0 { room - 130.0 } else { room };
+                let hint = "Search names, tags and text";
+                let width = width.clamp(90.0, 300.0);
+                let field = controls::field(ui, "Search captures", &mut self.text, hint, width);
+                if std::mem::take(&mut self.strip.find) {
+                    field.request_focus();
+                }
+                searched = field.changed() | controls::escape_clears(&field, &mut self.text);
+                // Enter opens the first one that was found.
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if enter && !self.text.trim().is_empty() && !self.new_search {
+                    let first = self.entry(0).cloned();
+                    picked = first.map(|entry| Picked::Open(Box::new(entry)));
+                }
+                ui.add_space(4.0);
+                controls::choices(ui, "Show", &mut show, &Show::ALL);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    hide(ui, &mut picked);
+                });
             });
+            if searched {
+                self.start_again();
+            }
+            self.show_only(show);
         }
         if self.strip.current.as_deref() != current {
             self.strip.current = current.map(Path::to_path_buf);
             self.strip.seek = current.is_some();
             if let Some(file) = current {
-                self.ask(Order::Locate(file.to_path_buf()));
+                let query = Box::new(self.query(services));
+                self.ask(Order::Locate(file.to_path_buf(), query));
             }
         }
         if self.unusable.is_some() {
@@ -172,27 +274,25 @@ impl HistoryPage {
             return picked;
         }
         let total = self.total.unwrap_or(0) as usize;
-        if total == 0 {
-            let text = match self.total {
-                None => "Opening the history...",
-                Some(_) => "No captures yet",
-            };
-            controls::muted(ui, text);
-            self.need(0..1, services);
-            return picked;
-        }
         let act = if low {
-            ui.horizontal(|ui| {
-                hide(ui, &mut picked);
-                ui.vertical(|ui| self.tiles(ui, services, total, &mut picked))
+            // Beside the tiles, so that the picture keeps its height.
+            let act = ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    hide(ui, &mut picked);
+                    let options = Show::ALL.map(|(show, label)| (show, label.to_owned()));
+                    controls::dropdown(ui, "Show", 62.0, &mut show, &options);
+                });
+                ui.vertical(|ui| self.list(ui, services, total, &mut picked))
                     .inner
-            })
-            .inner
+            });
+            self.show_only(show);
+            act.inner
         } else {
-            self.tiles(ui, services, total, &mut picked)
+            self.list(ui, services, total, &mut picked)
         };
+        let document = |e: &Entry| e.kind == Kind::Document;
         match act {
-            Some(Act::Delete) => {
+            Some(Act::Delete) if !self.selected_entry().is_some_and(document) => {
                 self.strip.deleted = self.selected_entry().map(|e| e.path.clone());
                 self.deleting = self.selected_entry().cloned().map(Deleting::new);
             }
@@ -208,6 +308,30 @@ impl HistoryPage {
             }
         }
         picked
+    }
+
+    /// The tiles, or why there are none.
+    fn list(
+        &mut self,
+        ui: &mut Ui,
+        services: &Arc<Services>,
+        total: usize,
+        picked: &mut Option<Picked>,
+    ) -> Option<Act> {
+        if total > 0 {
+            return self.tiles(ui, services, total, picked);
+        }
+        let text = match self.total {
+            None => "Opening the history...",
+            Some(_) if !self.text.trim().is_empty() => match self.strip.show {
+                Show::All => "Nothing found. Try fewer or shorter words.",
+                _ => "Nothing found. Choose All, or try fewer words.",
+            },
+            Some(_) => self.strip.show.nothing(),
+        };
+        controls::muted(ui, text);
+        self.need(0..1, services);
+        None
     }
 
     fn tiles(
@@ -298,7 +422,7 @@ impl HistoryPage {
                 };
                 let wish = self.strip_tile(ui, services, rect, &entry, index, index == stop);
                 match wish {
-                    Some(Act::Edit) => *picked = Some(Picked::Open(entry)),
+                    Some(Act::Edit) => *picked = Some(Picked::Open(Box::new(entry))),
                     other => act = other.or(act),
                 }
             }
@@ -342,6 +466,7 @@ impl HistoryPage {
         let what = match entry.kind {
             Kind::Video => "video",
             Kind::Audio => "audio recording",
+            Kind::Document => "document",
             _ => "capture",
         };
         let missing = matches!(thumb, Thumb::Missing);
@@ -408,13 +533,18 @@ fn menu(ui: &mut Ui, entry: &Entry, missing: bool, start: &mut bool) -> Option<A
             let copy = spyglass_ui_model::commands::get(CommandId::Copy);
             all.push((Act::Copy, copy.icon, copy.label));
         }
-        if entry.kind == Kind::Audio {
+        if entry.kind == Kind::Document {
+            all.push((Act::Play, Icon::Play, "Open"));
+        } else if entry.kind != Kind::Image {
             all.push((Act::Play, Icon::Play, "Play"));
             all.push((Act::CopyFile, Icon::Copy, "Copy file"));
         }
         all.push((Act::ShowInFolder, Icon::Folder, "Show file"));
     }
-    all.push((Act::Delete, Icon::Delete, "Delete"));
+    match entry.kind {
+        Kind::Document => all.push((Act::Delete, Icon::Close, "Remove from history")),
+        _ => all.push((Act::Delete, Icon::Delete, "Delete")),
+    }
     let mut act = None;
     for (at, (offer, icon, label)) in all.into_iter().enumerate() {
         let item = Action::new(icon, label).look(Look::Quiet).show(ui);
@@ -462,6 +592,7 @@ fn paint(
         (_, Thumb::Missing) => missing(ui, inside),
         (Kind::Video, _) => grid::paint_play(ui, inside, p),
         (Kind::Audio, _) => grid::paint_audio(ui, inside, p),
+        (Kind::Document, _) => grid::paint_document(ui, inside, p),
         (_, Thumb::NoPicture) => missing(ui, inside),
         _ => grid::paint_thumb(ui, inside, thumb, p),
     }

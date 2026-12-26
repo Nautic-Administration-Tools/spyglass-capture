@@ -25,7 +25,13 @@ pub fn facts(entry: &Entry, services: &Services, edited: bool) -> String {
     let mut facts = vec![when];
     match entry.kind {
         Kind::Audio => facts.push("Audio recording".into()),
-        _ => facts.push(format!("{} × {}", entry.width, entry.height)),
+        Kind::Video => facts.push("Video".into()),
+        Kind::Animation => facts.push("Animation".into()),
+        Kind::Document => facts.push("Document".into()),
+        Kind::Image => {}
+    }
+    if entry.kind != Kind::Audio && entry.width > 0 {
+        facts.push(format!("{} × {}", entry.width, entry.height));
     }
     if entry.bytes > 0 {
         facts.push(dates::file_size(entry.bytes));
@@ -60,7 +66,12 @@ pub fn sources_folder(file: &Path) -> PathBuf {
 const EDITED: &str = "Edited. The original file still shows everything";
 
 /// Actions with their labels, in the order of the panel after a capture. The first is the main one.
-fn offers(entry: &Entry, missing: bool, edited: bool) -> Vec<(Act, Icon, &'static str)> {
+fn offers(
+    entry: &Entry,
+    missing: bool,
+    edited: bool,
+    renamed: bool,
+) -> Vec<(Act, Icon, &'static str)> {
     let label = |id| {
         let command = spyglass_ui_model::commands::get(id);
         (command.icon, command.label)
@@ -72,6 +83,9 @@ fn offers(entry: &Entry, missing: bool, edited: bool) -> Vec<(Act, Icon, &'stati
     } else {
         if entry.kind == Kind::Video {
             add(Act::Edit, (Icon::Edit, "Open"));
+        }
+        if entry.kind == Kind::Document {
+            add(Act::Edit, (Icon::Play, "Open"));
         }
         if entry.kind == Kind::Image {
             add(Act::Copy, label(CommandId::Copy));
@@ -86,6 +100,12 @@ fn offers(entry: &Entry, missing: bool, edited: bool) -> Vec<(Act, Icon, &'stati
             add(Act::Play, (Icon::Play, "Play"));
         }
         add(Act::ShowInFolder, (Icon::Folder, show));
+        if matches!(entry.kind, Kind::Image | Kind::Document) {
+            add(Act::Text, (Icon::CaptureText, "Text and tags"));
+        }
+        if renamed {
+            add(Act::UndoName, (Icon::TryAgain, "Undo name"));
+        }
         if entry.kind == Kind::Audio {
             add(Act::CopyFile, (Icon::Copy, "Copy file"));
         }
@@ -99,13 +119,16 @@ fn offers(entry: &Entry, missing: bool, edited: bool) -> Vec<(Act, Icon, &'stati
         false => "Add to favourites",
     };
     add(Act::Pin, (Icon::Pin, pin));
-    add(Act::Delete, (Icon::Delete, "Delete"));
+    match entry.kind {
+        Kind::Document => add(Act::Delete, (Icon::Close, "Remove from history")),
+        _ => add(Act::Delete, (Icon::Delete, "Delete")),
+    }
     all
 }
 
-pub fn menu(ui: &mut Ui, entry: &Entry, missing: bool, edited: bool) -> Option<Act> {
+pub fn menu(ui: &mut Ui, entry: &Entry, missing: bool, edited: bool, renamed: bool) -> Option<Act> {
     let mut act = None;
-    for (offer, icon, label) in offers(entry, missing, edited) {
+    for (offer, icon, label) in offers(entry, missing, edited, renamed) {
         let item = Action::new(icon, label).look(Look::Quiet);
         if item.show(ui).clicked() {
             act = Some(offer);
@@ -154,8 +177,27 @@ impl HistoryPage {
                 false,
             )),
         }
+        if let Some(read) = entry
+            .read
+            .as_ref()
+            .filter(|r| !r.tags.is_empty() || r.check)
+        {
+            let mut line = Vec::new();
+            if read.check {
+                line.push("Please check this".to_owned());
+            }
+            if !read.category.is_empty() {
+                line.push(read.category.clone());
+            }
+            if !read.tags.is_empty() {
+                line.push(format!("Tags: {}", read.tags.join(", ")));
+            }
+            controls::one_line(ui, &line.join("  ·  "), false);
+        }
+        let renamed = self.is_renamed(entry.id);
         ui.horizontal_wrapped(|ui| {
-            for (i, (offer, icon, label)) in offers(&entry, missing, edited).into_iter().enumerate() {
+            let offered = offers(&entry, missing, edited, renamed);
+            for (i, (offer, icon, label)) in offered.into_iter().enumerate() {
                 let look = if i == 0 { Look::Main } else { Look::Outlined };
                 let button = Action::new(icon, label).look(look).show(ui);
                 let button = match offer {

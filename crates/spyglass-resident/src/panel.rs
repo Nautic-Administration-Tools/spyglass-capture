@@ -96,10 +96,16 @@ pub fn draw(
         height = row + ACTIONS + PADDING;
     } else if let Content::Notice { fixes, .. } = &state.content {
         let (mut x, mut y) = (PADDING, row);
-        for (i, (fix, label)) in fixes.iter().enumerate() {
+        let fixes = fixes
+            .iter()
+            .map(|(fix, label)| (PanelAction::Fix(*fix), fix.icon(), label));
+        let own = state.buttons.iter().enumerate();
+        let own = own.map(|(i, (icon, label))| (PanelAction::Notice(i), *icon, label));
+        let all: Vec<_> = fixes.chain(own).collect();
+        for (i, &(action, icon, label)) in all.iter().enumerate() {
             let look = if i == 0 { Look::Main } else { Look::Outlined };
             let button = Button {
-                icon: fix.icon(),
+                icon,
                 label,
                 key: None,
                 look,
@@ -111,7 +117,7 @@ pub fn draw(
                 (x, y) = (PADDING, y + FIXES + GAP);
             }
             controls.push(Control {
-                action: PanelAction::Fix(*fix),
+                action,
                 area: Area::new(x, y, width, FIXES),
                 name: label.clone(),
                 selected: None,
@@ -119,7 +125,7 @@ pub fn draw(
             buttons.push(button);
             x += width + GAP;
         }
-        if !fixes.is_empty() {
+        if !all.is_empty() {
             height = y + FIXES + PADDING;
         }
     }

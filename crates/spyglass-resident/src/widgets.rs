@@ -153,6 +153,59 @@ impl Button<'_> {
     }
 }
 
+/// How wide a chip is for a label of this width, with or without room for the tick.
+pub fn chip_width(label: f32, tick: bool) -> f32 {
+    (label + if tick { 34.0 } else { 16.0 }).ceil()
+}
+
+/// A small switch or choice. `on` has an accent border and fill, and a switch also a tick. `quiet`
+/// greys out what cannot be used now.
+#[allow(clippy::too_many_arguments)]
+pub fn chip(
+    canvas: &mut Canvas,
+    area: Area,
+    label: &str,
+    p: &Palette,
+    on: bool,
+    tick: bool,
+    hot: bool,
+    focus: bool,
+    quiet: bool,
+) {
+    let fill = match () {
+        _ if on => mix(p.surface, p.accent, 0.16),
+        _ if hot => p.hover,
+        _ => p.surface,
+    };
+    canvas.fill(area, RADIUS, fill);
+    let (width, line) = match on {
+        true => (1.5, p.accent),
+        false => (1.0, p.edge()),
+    };
+    canvas.outline(area, RADIUS, width, line);
+    if focus {
+        canvas.outline(area.shrink(-2.0), RADIUS + 2.0, 2.0, p.text);
+    }
+    let ink = if quiet { p.muted } else { p.text };
+    if !tick {
+        canvas.text_centred(label, area, 12.5, Weight::Regular, ink);
+        return;
+    }
+    let mark = Area::new(area.x + 8.0, area.middle() - 7.0, 14.0, 14.0);
+    match on {
+        true => canvas.icon_in(mark, Icon::Check, p.accent),
+        false => canvas.outline(mark.shrink(1.5), 2.0, 1.0, p.muted),
+    }
+    canvas.text(
+        label,
+        area.x + 26.0,
+        area.middle(),
+        12.5,
+        Weight::Regular,
+        ink,
+    );
+}
+
 /// The small cross in a corner.
 pub fn draw_close(canvas: &mut Canvas, area: Area, p: &Palette, hot: bool, focus: bool) {
     if hot {

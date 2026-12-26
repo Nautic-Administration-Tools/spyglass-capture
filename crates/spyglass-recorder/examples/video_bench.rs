@@ -183,7 +183,7 @@ mod bench {
             spyglass_platform::prepare_recording()?;
             Ok(Rc::new(Silent))
         }
-        fn pictures(&mut self, _: Rect) -> Result<Box<dyn Pictures>> {
+        fn pictures(&mut self, _: &Job) -> Result<Box<dyn Pictures>> {
             let made = made_up_pictures(self.size, self.moving)?;
             Ok(Box::new(Source(Box::new(made), self.seen.clone())))
         }
@@ -196,7 +196,7 @@ mod bench {
                 path: &job.temporary,
                 size: fit.size,
                 shown: fit.shown,
-                fps: FPS,
+                rate: FPS.into(),
                 sound,
             };
             Some(made_up_film(self.size, self.moving, shape).map(|film| {

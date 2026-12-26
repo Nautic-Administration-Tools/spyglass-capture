@@ -1,5 +1,5 @@
 //! What the flow hears and what it asks for.
-use super::Frozen;
+use super::{Frozen, SetupAction, VideoChoices};
 use crate::{
     commands::CommandId,
     hooks::Capture,
@@ -8,6 +8,7 @@ use crate::{
 use spyglass_core::{
     library::Saved,
     recording::{Report, Request},
+    video::Camera,
     Rect,
 };
 use std::{path::PathBuf, sync::Arc};
@@ -88,6 +89,10 @@ pub enum Event {
     /// The countdown reached zero.
     CountedDown,
     Bar(BarAction),
+    /// A control of the window before a video.
+    Setup(SetupAction),
+    /// The webcams that are plugged in, for that window.
+    Cameras(Vec<Camera>),
     /// What the recorder program says.
     Recorder(Report),
     /// The recorder ended or stopped answering. `kept` is what could be saved of the video.
@@ -142,6 +147,10 @@ pub enum Effect {
     /// The shell starts the recorder during the countdown, so the recording begins at once when it
     /// sends `Record(Request::Go)`. `Record(Request::Discard)` calls it off.
     PrepareRecording(VideoTarget),
+    /// Asks which webcams are there, without opening one, and sends `Cameras`.
+    ListCameras,
+    /// Keeps the choices in the settings, before the recording that follows uses them.
+    RememberVideo(VideoChoices),
     Record(Request),
     PlayFile(PathBuf),
     ShowFile(PathBuf),

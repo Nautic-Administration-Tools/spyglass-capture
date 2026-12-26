@@ -129,6 +129,7 @@ impl Session {
             return (Vec::new(), None);
         };
         let (events, wait) = running.recorder.look(now);
+        let transcript = running.recorder.transcript().cloned();
         let mut end = None;
         for event in events {
             end = end.or(match event {
@@ -138,7 +139,15 @@ impl Session {
             });
         }
         match end {
-            Some(end) => (self.audio_ended(end), None),
+            Some(mut end) => {
+                if let (Some(transcript), AudioEnd::Saved(audio)) = (&transcript, &mut end) {
+                    audio
+                        .notice
+                        .get_or_insert_with(|| super::ai::FOLLOWS.into());
+                    self.transcript_asked(transcript, &audio.file);
+                }
+                (self.audio_ended(end), None)
+            }
             None => (Vec::new(), Some(wait)),
         }
     }

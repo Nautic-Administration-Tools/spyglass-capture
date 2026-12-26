@@ -1,7 +1,8 @@
 //! Reads a key combination from the keyboard, and says why one cannot be used.
-use eframe::egui::{Event, InputState, Key, Modifiers};
+use crate::theme::controls::trouble;
+use eframe::egui::{Event, InputState, Key, Modifiers, Ui};
 use spyglass_core::settings::{CaptureKeys, CaptureMode};
-use spyglass_ui_model::commands::key_text;
+use spyglass_ui_model::{commands::key_text, hotkeys};
 
 /// Windows keeps Print Screen away from most programs, so these can also be picked from a list.
 pub const PRINT_SCREEN: [&str; 5] = [
@@ -85,11 +86,23 @@ fn combination(key: Key, modifiers: Modifiers) -> Pressed {
         ));
     }
     if NEEDED.contains(&keys.as_str()) || keys == "Alt+F4" {
-        return Pressed::No(format!(
-            "Other programs need {shown}. Choose another combination."
-        ));
+        let why = match hotkeys::system_use(&keys) {
+            Some(used) if used.windows => {
+                format!("Windows uses {shown} to {}.", used.to)
+            }
+            Some(used) => format!("Other programs need {shown} to {}.", used.to),
+            None => format!("Other programs need {shown}."),
+        };
+        return Pressed::No(format!("{why} Choose another combination."));
     }
     Pressed::Keys(keys)
+}
+
+/// Under a key that is in use although Windows or most programs use it for something else.
+pub fn warn(ui: &mut Ui, keys: Option<&str>) {
+    if let Some(warning) = keys.and_then(hotkeys::system_warning) {
+        trouble(ui, &warning);
+    }
 }
 
 /// What the user pressed since the last pass. Takes the keys away from the rest of the window.
@@ -238,7 +251,7 @@ mod tests {
         assert!(why(press(Key::A, Modifiers::NONE)).contains("typing"));
         assert!(why(press(Key::Num4, Modifiers::SHIFT)).contains("Hold Ctrl or Alt"));
         assert!(why(press(Key::S, Modifiers::CTRL)).contains("Other programs need Ctrl + S"));
-        assert!(why(press(Key::F4, Modifiers::ALT)).contains("Other programs"));
+        assert!(why(press(Key::F4, Modifiers::ALT)).contains("Windows uses Alt + F4 to close"));
         assert!(why(press(Key::MediaStop, Modifiers::NONE)).contains("cannot be used"));
         let mut input = InputState::default();
         input.events.push(Event::Copy);

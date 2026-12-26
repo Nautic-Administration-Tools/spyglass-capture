@@ -30,6 +30,8 @@ const UNTIL_END: &str = concat!(
 fn chosen(folder: &Path) -> Settings {
     let mut settings = Settings {
         capture_folder: Some(folder.join("captures")),
+        // Straight to the countdown.
+        video_ask_first: false,
         ..Settings::default()
     };
     settings.audio.sources = vec![AudioSource::DefaultMicrophone];

@@ -1,4 +1,5 @@
 //! The resident without its windows: settings, keys, flow and the answers to the studio.
+mod ai;
 mod audio;
 pub(crate) mod sign_in;
 mod video;
@@ -18,7 +19,7 @@ use spyglass_ui_model::{
         panel_state::{Audio, PanelAction, PanelState, STILL_SAVING},
         runner::Runner,
         work::sentence,
-        Behaviour, Effect, Event, Flow, Phase,
+        Behaviour, Effect, Event, Flow, Phase, VideoChoices,
     },
     hooks::{CaptureStore, Extensions, SaveAs},
     hotkeys::{CaptureKeys, KeyFix, SPARE_KEY},
@@ -34,6 +35,8 @@ const PAUSE: Duration = Duration::from_secs(3);
 
 /// What the windows must do.
 #[derive(Debug)]
+// A few at a time, and `Record` carries the job of the recorder.
+#[allow(clippy::large_enum_variant)]
 pub enum Task {
     Show(Effect),
     OpenStudio(View),
@@ -66,6 +69,8 @@ pub struct Session {
     recorder_program: Option<std::path::PathBuf>,
     patience: crate::recorder::Patience,
     recorder: Option<Recorder>,
+    /// The answer of the recorder about the webcams, for the window before a video.
+    cameras: Option<std::sync::mpsc::Receiver<Vec<spyglass_core::video::Camera>>>,
     audio: Option<audio::Running>,
     /// Why the last audio recording did not start or ended early.
     audio_problem: Option<String>,
@@ -75,6 +80,7 @@ pub struct Session {
     sign_in: sign_in::SignIn,
     /// Counts what can change the panel. The news of an audio recording come often and do not.
     pub changes: u64,
+    ai: ai::Ai,
 }
 
 impl Session {
@@ -105,6 +111,7 @@ impl Session {
         };
         let mut flow = Flow::new(behaviour(&settings, available));
         flow.last_region = store.memory().last_region();
+        flow.video = VideoChoices::from(&settings);
         Self {
             flow,
             runner: Runner::new(services, &extensions, wake.clone()),
@@ -112,12 +119,14 @@ impl Session {
             recorder_program: None,
             patience: Default::default(),
             recorder: None,
+            cameras: None,
             audio: None,
             audio_problem: None,
             audio_result: None,
             audio_result_waits: false,
             sign_in: Default::default(),
             changes: 0,
+            ai: Default::default(),
             keys: CaptureKeys::default(),
             settings,
             available,
@@ -194,9 +203,11 @@ impl Session {
         for command in self.keys.pressed() {
             tasks.extend(self.run(command));
         }
+        tasks.extend(self.cameras_found());
         let now = Instant::now();
         tasks.extend(self.watch_recording(now).0);
         tasks.extend(self.watch_audio(now).0);
+        self.ai_news();
         tasks
     }
 
@@ -264,6 +275,7 @@ impl Session {
         let tasks = self.start(effects);
         self.changes += 1;
         self.show_audio_result();
+        self.show_ai_notice();
         tasks
     }
 
@@ -280,6 +292,8 @@ impl Session {
         for effect in effects {
             match effect {
                 Effect::PrepareRecording(target) => tasks.extend(self.start_recorder(&target)),
+                Effect::ListCameras => tasks.extend(self.list_cameras()),
+                Effect::RememberVideo(choices) => self.remember_video(&choices),
                 Effect::Record(request) => {
                     if let Some(recorder) = &mut self.recorder {
                         recorder.send(&request);
@@ -324,7 +338,11 @@ impl Session {
     pub fn panel_action(&mut self, action: PanelAction) -> Vec<Task> {
         match action {
             PanelAction::Run(command) => self.run(command),
-            PanelAction::Close => self.handle(Event::PanelClosed),
+            PanelAction::Close => {
+                self.close_ai_notice();
+                self.handle(Event::PanelClosed)
+            }
+            PanelAction::Notice(button) => self.ai_button(button),
             PanelAction::Fix(fix @ (KeyFix::AllowCapture | KeyFix::ChooseInSystem)) => {
                 let before = self.flow.panel_shows;
                 self.fix_keys(fix);
@@ -406,8 +424,9 @@ impl Session {
 
     fn remember_key(&mut self) -> Result<()> {
         self.settings.keys.region = Some(SPARE_KEY.into());
-        self.settings
-            .save(&self.paths.settings_file())
+        // Only the key: the studio may have changed the rest of the file.
+        let key = |s: &mut Settings| s.keys.region = Some(SPARE_KEY.into());
+        Settings::change_soon(&self.paths.settings_file(), key)
             .context("The key works until you quit, but it was not saved")?;
         Ok(())
     }
@@ -428,10 +447,12 @@ impl Session {
         self.settings_problem = problem;
         self.store.set_settings(settings.clone());
         self.flow.behaviour = behaviour(&settings, self.available);
+        self.flow.video = VideoChoices::from(&settings);
         if settings.keys != self.settings.keys {
             self.keys.apply(&settings.keys, self.available);
         }
         self.settings = settings;
+        self.rewatch();
         self.note = None;
         self.apply_sign_in(false);
     }

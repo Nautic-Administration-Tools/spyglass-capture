@@ -2,15 +2,18 @@
 mod catalogue;
 pub use catalogue::{catalogue, search, Page, SettingInfo};
 
+use crate::ai::AiSettings;
 use crate::audio::{AudioSettings, AudioSource};
 use crate::keyboard::Keyboard;
-use crate::{files, naming, registry::Problem};
+use crate::{files, naming, registry::Problem, video::VideoOptions};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsString,
     fmt,
+    fs::{self, File, TryLockError},
     io::ErrorKind,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 /// Raise this only when an older program would misread the file. New settings with a default do
@@ -233,6 +236,14 @@ pub struct Settings {
     pub video_sounds: Vec<AudioSource>,
     /// Converts and encodes videos on the graphics card. Off for a card or driver that gives trouble.
     pub video_on_graphics_card: bool,
+    /// As chosen last in the window before a video.
+    pub video: VideoOptions,
+    /// Countdown before a video, 0 to 10 seconds.
+    pub video_countdown: u8,
+    /// Shows the window with these choices before a video. Without it the last ones count.
+    pub video_ask_first: bool,
+    /// Reading, describing and transcribing on this computer.
+    pub ai: AiSettings,
     pub audio: AudioSettings,
     pub theme: Theme,
     /// Id in the registry. `None`: nothing is shared until the user picks one.
@@ -253,6 +264,10 @@ impl Default for Settings {
             start_with_system: false,
             video_sounds: vec![AudioSource::DefaultSpeakers],
             video_on_graphics_card: true,
+            video: VideoOptions::default(),
+            video_countdown: 3,
+            video_ask_first: true,
+            ai: AiSettings::default(),
             audio: AudioSettings::default(),
             theme: Theme::default(),
             default_destination: None,
@@ -369,11 +384,77 @@ impl Settings {
         files::write_atomic(path, &json).map_err(|e| failed(e.to_string()))
     }
 
+    /// The way to change the file: it is read again and written while no other program can do the
+    /// same, so nothing that was changed meanwhile gets lost. Fails when the turn does not come
+    /// within `wait`. Returns the settings as they are now.
+    pub fn change<E: From<SettingsError>>(
+        path: &Path,
+        wait: Duration,
+        change: impl FnOnce(&mut Self) -> Result<(), E>,
+    ) -> Result<Self, E> {
+        let _turn = lock(path, wait)?;
+        let mut settings = Self::load(path)?;
+        change(&mut settings)?;
+        settings.save(path)?;
+        Ok(Self::load(path)?)
+    }
+
+    /// The same for a thread that draws windows: it waits only a moment, and goes on without its
+    /// turn rather than lose what the user asked for.
+    pub fn change_soon(path: &Path, change: impl FnOnce(&mut Self)) -> Result<Self, SettingsError> {
+        let _turn = lock(path, A_MOMENT);
+        let mut settings = Self::load(path)?;
+        change(&mut settings);
+        settings.save(path)?;
+        Self::load(path)
+    }
+
     fn keep_in_range(&mut self) {
+        self.video.keep_in_range();
+        self.ai.keep_in_range();
+        self.video_countdown = self.video_countdown.min(10);
         let a = &mut self.advanced;
         a.jpeg_quality = a.jpeg_quality.clamp(1, 100);
         a.delay_seconds = a.delay_seconds.clamp(1, 60);
         a.panel_seconds = a.panel_seconds.clamp(1, 60);
+    }
+}
+
+/// How long a thread that draws windows waits for its turn.
+pub const A_MOMENT: Duration = Duration::from_millis(100);
+
+/// The turn to change the settings file. The system ends it when the program ends in any way.
+#[derive(Debug)]
+pub struct Turn(#[allow(dead_code)] File);
+
+/// Takes the turn to change the settings file at `path`, with a lock file beside it. Every program
+/// that reads the settings, changes them and writes them back needs it for all three steps.
+pub fn lock(path: &Path, wait: Duration) -> Result<Turn, SettingsError> {
+    let failed = |detail: String| SettingsError::CannotSave {
+        path: path.to_path_buf(),
+        detail,
+    };
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|e| failed(e.to_string()))?;
+    }
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .map_err(|e| failed(e.to_string()))?;
+    let end = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Turn(file)),
+            Err(TryLockError::Error(e)) => return Err(failed(e.to_string())),
+            Err(TryLockError::WouldBlock) => {}
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(failed("another program is changing the settings".into()));
+        }
+        std::thread::sleep(left.min(Duration::from_millis(10)));
     }
 }
 
@@ -403,3 +484,64 @@ pub fn set_aside(path: &Path) -> Result<PathBuf, SettingsError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod turns {
+    use super::*;
+
+    #[test]
+    fn a_change_waits_for_its_turn_and_loses_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let other = lock(&path, Duration::ZERO).unwrap();
+        let short = Duration::from_millis(30);
+        let refused = Settings::change(&path, short, |_| Ok::<_, SettingsError>(()));
+        assert!(matches!(refused, Err(SettingsError::CannotSave { .. })));
+        assert!(!path.exists());
+
+        std::thread::scope(|s| {
+            let late = s.spawn(|| {
+                Settings::change(&path, Duration::from_secs(20), |settings| {
+                    assert!(!settings.ai.agents.on, "read before its turn");
+                    settings.video_countdown = 7;
+                    Ok::<_, SettingsError>(())
+                })
+            });
+            // The one with the turn turns assistants off.
+            let mut settings = Settings::default();
+            settings.ai.agents.on = true;
+            settings.save(&path).unwrap();
+            std::thread::sleep(short);
+            settings.ai.agents.on = false;
+            settings.save(&path).unwrap();
+            drop(other);
+            assert_eq!(late.join().unwrap().unwrap().video_countdown, 7);
+        });
+        assert!(!Settings::load(&path).unwrap().ai.agents.on);
+    }
+
+    #[test]
+    fn a_window_waits_only_a_moment() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let _other = lock(&path, Duration::ZERO).unwrap();
+        let start = Instant::now();
+        Settings::change_soon(&path, |s| s.show_panel = false).unwrap();
+        assert!(start.elapsed() >= A_MOMENT);
+        assert!(!Settings::load(&path).unwrap().show_panel);
+    }
+
+    #[test]
+    fn a_refused_change_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let done = Settings::change(&path, A_MOMENT, |settings| {
+            settings.show_panel = false;
+            Err(SettingsError::CannotSave {
+                path: path.clone(),
+                detail: "no".into(),
+            })
+        });
+        assert!(done.is_err() && !path.exists());
+    }
+}

@@ -1,5 +1,6 @@
 //! What the windows share: settings, plugins, the clipboard and the other services of the system.
 use crate::{
+    ai::system::{AiSystem, NoAi, SystemAi},
     audio::probe::{NoSounds, RecorderProbe, SoundProbe},
     desktop::{Desktop, SystemDesktop},
     secrets::SystemSecrets,
@@ -14,6 +15,7 @@ use spyglass_core::{
     naming::Stamp,
     paths::Paths,
     registry::{Origin, Problem, Registry, Values},
+    settings::{self, SettingsError},
     Bitmap,
 };
 use spyglass_platform::Clipboard;
@@ -122,9 +124,39 @@ pub fn start_resident() -> Result<()> {
     Ok(())
 }
 
+/// The settings of the studio. Saving waits a moment for its turn, so that what the tray program or
+/// an assistant changes at the same time is not lost.
+pub struct SharedSettings {
+    store: SettingsStore,
+    path: std::path::PathBuf,
+}
+
+impl SharedSettings {
+    fn open(path: std::path::PathBuf) -> Self {
+        Self {
+            store: SettingsStore::open(path.clone()),
+            path,
+        }
+    }
+
+    /// Writes the changes into the newest version of the file. Waits for the disk.
+    pub fn save(&self) -> Result<(), SettingsError> {
+        // Without its turn it saves all the same: the user must not lose a change.
+        let _turn = settings::lock(&self.path, settings::A_MOMENT);
+        self.store.save()
+    }
+}
+
+impl std::ops::Deref for SharedSettings {
+    type Target = SettingsStore;
+    fn deref(&self) -> &SettingsStore {
+        &self.store
+    }
+}
+
 pub struct Services {
     pub paths: Paths,
-    pub settings: SettingsStore,
+    pub settings: SharedSettings,
     pub library: Library,
     pub saver: Autosaver,
     pub clipboard: Arc<dyn Clipboard>,
@@ -137,6 +169,8 @@ pub struct Services {
     pub resident: AskResident,
     /// Lists sound sources and measures their level.
     pub sounds: Arc<dyn SoundProbe>,
+    /// The worker for reading and transcribing, and the menu of Explorer.
+    pub ai: Arc<dyn AiSystem>,
     /// Minutes between UTC and local time at a moment.
     pub local_minutes: fn(i64) -> i32,
     pub now_ms: fn() -> i64,
@@ -165,6 +199,7 @@ impl Services {
         )
         .with_worker(WorkerConfig::beside_this_program().ok());
         services.sounds = Arc::new(RecorderProbe::beside_this_program());
+        services.ai = Arc::new(SystemAi);
         services
     }
 
@@ -177,7 +212,7 @@ impl Services {
     ) -> Self {
         let library = Library::new(paths.edits(), paths.rescued_captures());
         Self {
-            settings: SettingsStore::open(paths.settings_file()),
+            settings: SharedSettings::open(paths.settings_file()),
             saver: Autosaver::start(library.clone()),
             library,
             clipboard,
@@ -189,6 +224,7 @@ impl Services {
             share_memory: ShareMemory::open(paths.data().join("sharing.json")),
             resident,
             sounds: Arc::new(NoSounds),
+            ai: Arc::new(NoAi),
             local_minutes: spyglass_platform::utc_offset_minutes,
             now_ms: || {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
@@ -295,5 +331,38 @@ impl Services {
     }
     pub fn edit_round(&self) -> u64 {
         self.edits.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spyglass_core::settings::Settings;
+
+    #[test]
+    fn saving_waits_for_the_turn_of_another_program_but_not_long() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let shared = SharedSettings::open(path.clone());
+        shared.change(|s| s.show_panel = false);
+        std::thread::scope(|s| {
+            let turn = settings::lock(&path, Duration::ZERO).unwrap();
+            let mut other = Settings::load(&path).unwrap();
+            let saving = s.spawn(|| shared.save());
+            std::thread::sleep(settings::A_MOMENT / 4);
+            other.video_countdown = 7;
+            other.save(&path).unwrap();
+            drop(turn);
+            saving.join().unwrap().unwrap();
+        });
+        let file = Settings::load(&path).unwrap();
+        assert!(!file.show_panel && file.video_countdown == 7);
+
+        let _turn = settings::lock(&path, Duration::ZERO).unwrap();
+        shared.change(|s| s.include_cursor = true);
+        let start = std::time::Instant::now();
+        shared.save().unwrap();
+        assert!(start.elapsed() >= settings::A_MOMENT);
+        assert!(Settings::load(&path).unwrap().include_cursor);
     }
 }

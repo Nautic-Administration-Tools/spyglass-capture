@@ -8,11 +8,11 @@ use windows::{
             Direct3D::{D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP},
             Direct3D11::{
                 D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
-                ID3D11Texture2D, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_FLAG,
-                D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
-                D3D11_USAGE,
+                ID3D11Texture2D, D3D11_BIND_SHADER_RESOURCE, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                D3D11_CREATE_DEVICE_FLAG, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
+                D3D11_TEXTURE2D_DESC, D3D11_USAGE, D3D11_USAGE_DEFAULT,
             },
-            Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC},
+            Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
         },
     },
 };
@@ -70,6 +70,18 @@ impl Gpu {
                 .CreateTexture2D(&description, None, Some(&mut made))
         }?;
         made.ok_or_else(|| anyhow::anyhow!("No room for the pictures"))
+    }
+
+    /// BGRA pixels on the graphics card, to fill from memory and to copy from.
+    pub fn plain(&self, size: (u32, u32)) -> Result<ID3D11Texture2D> {
+        let shown = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+        self.texture(
+            size,
+            DXGI_FORMAT_B8G8R8A8_UNORM,
+            D3D11_USAGE_DEFAULT,
+            shown,
+            0,
+        )
     }
 
     /// Fails after the graphics card was reset or taken away, when copies silently do nothing.

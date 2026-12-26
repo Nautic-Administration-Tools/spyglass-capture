@@ -41,6 +41,7 @@ pub struct AudioPage {
     /// `None` until the settings were read.
     chosen: Option<Vec<AudioSource>>,
     separate: bool,
+    transcript: bool,
     resident: Resident,
     watch: Option<Watch>,
     /// Start, pause, resume and stop.
@@ -61,6 +62,7 @@ impl Default for AudioPage {
             picker: Picker::default(),
             chosen: None,
             separate: false,
+            transcript: false,
             resident: Resident::Unknown,
             watch: None,
             asking: Work::default(),
@@ -82,7 +84,9 @@ fn first_choice() -> Vec<AudioSource> {
 
 impl AudioPage {
     fn read_settings(&mut self, services: &Services) {
-        let audio = services.settings.get().audio;
+        let settings = services.settings.get();
+        self.transcript = settings.ai.transcribe_audio;
+        let audio = settings.audio;
         self.chosen = Some(match audio.sources.is_empty() {
             true => first_choice(),
             false => audio.sources,
@@ -137,7 +141,9 @@ impl AudioPage {
 
     fn keep(&self, services: &Services) {
         let (chosen, separate) = (self.chosen.clone().unwrap_or_default(), self.separate);
+        let transcript = self.transcript;
         services.settings.change(|s| {
+            s.ai.transcribe_audio = transcript;
             s.audio.sources = chosen;
             s.audio.separate_files = separate;
         });
@@ -240,6 +246,14 @@ impl AudioPage {
         ui.horizontal(|ui| {
             let name = "Also keep each source in its own file";
             if switch(ui, &mut self.separate, name).changed() {
+                self.keep(services);
+                self.save(ui.ctx(), services);
+            }
+            controls::text(ui, name);
+        });
+        ui.horizontal(|ui| {
+            let name = "Write a transcript afterwards";
+            if switch(ui, &mut self.transcript, name).changed() {
                 self.keep(services);
                 self.save(ui.ctx(), services);
             }

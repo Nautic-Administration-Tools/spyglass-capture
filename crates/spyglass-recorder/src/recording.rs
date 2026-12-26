@@ -6,11 +6,11 @@ use anyhow::{bail, Result};
 use spyglass_platform::recording::{Clock, Film, SECOND};
 use std::rc::Rc;
 
+/// Pictures a second, unless the user chose otherwise.
 pub const FPS: u32 = 30;
-const FRAME: i64 = SECOND / FPS as i64;
-/// An unchanged picture is written again after this many pictures, so a crash loses little and
-/// players stay happy.
-const STILL: i64 = FPS as i64 / 2;
+/// An unchanged picture is written again after this long, so a crash loses little and players stay
+/// happy.
+const STILL: i64 = SECOND / 2;
 /// After a change the picture is written this many times more, because the encoder sharpens it
 /// with each one.
 const SETTLE: u32 = 8;
@@ -25,6 +25,8 @@ pub struct Recording {
     sounds: Sources,
     mixer: Mixer,
     time: Timeline,
+    /// How long one picture is.
+    frame: i64,
     /// The length so far, counted in pictures of the video.
     frames: i64,
     /// Up to where pictures are in the file. Less than `frames` while nothing changes.
@@ -39,10 +41,22 @@ impl Recording {
     /// Waits for the first picture and writes it. `wait` sleeps a moment between looks.
     pub fn start(
         clock: Rc<dyn Clock>,
+        film: Box<dyn Film>,
+        sounds: Sources,
+        wait: impl FnMut(),
+    ) -> Result<Self> {
+        Self::start_at(FPS, clock, film, sounds, wait)
+    }
+
+    /// With this many pictures a second.
+    pub fn start_at(
+        fps: u32,
+        clock: Rc<dyn Clock>,
         mut film: Box<dyn Film>,
         sounds: Sources,
         mut wait: impl FnMut(),
     ) -> Result<Self> {
+        let frame = SECOND / i64::from(fps.max(1));
         let asked = clock.now();
         while !film.take()? {
             if clock.now() - asked > FIRST_PICTURE {
@@ -50,7 +64,7 @@ impl Recording {
             }
             wait();
         }
-        if !film.write(0, FRAME)? {
+        if !film.write(0, frame)? {
             bail!("The encoder did not take the first picture");
         }
         // The first picture can take the encoder a moment. The recording begins after it, so no
@@ -62,6 +76,7 @@ impl Recording {
             sounds,
             mixer: Mixer::new(),
             time,
+            frame,
             frames: 1,
             written: 1,
             changed: false,
@@ -71,7 +86,7 @@ impl Recording {
 
     /// Length of the video so far in milliseconds.
     pub fn ms(&self) -> u64 {
-        (self.frames * FRAME / (SECOND / 1000)).max(0) as u64
+        (self.frames * self.frame / (SECOND / 1000)).max(0) as u64
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -91,7 +106,9 @@ impl Recording {
     pub fn until_next(&self) -> i64 {
         match self.time.is_paused() {
             true => SECOND / 10,
-            false => (self.frames * FRAME - self.time.active(self.clock.now())).clamp(0, FRAME),
+            false => {
+                (self.frames * self.frame - self.time.active(self.clock.now())).clamp(0, self.frame)
+            }
         }
     }
 
@@ -117,7 +134,7 @@ impl Recording {
             return Ok(());
         }
         let active = self.time.active(self.clock.now());
-        let due = active / FRAME;
+        let due = active / self.frame;
         if due >= self.frames {
             self.picture(due)?;
             self.frames = due + 1;
@@ -133,7 +150,7 @@ impl Recording {
             if self.written < due {
                 self.repeat_until(due)?;
             }
-            if self.film.write(due * FRAME, FRAME)? {
+            if self.film.write(due * self.frame, self.frame)? {
                 self.written = due + 1;
                 self.changed = false;
                 self.settling = SETTLE;
@@ -141,7 +158,7 @@ impl Recording {
         } else if self.settling > 0 {
             self.settling -= 1;
             self.repeat_until(due + 1)?;
-        } else if due + 1 - self.written >= STILL {
+        } else if due + 1 - self.written >= STILL / self.frame {
             // Forget what was said while things moved.
             self.film.keyed();
             self.repeat_until(due + 1)?;
@@ -153,7 +170,7 @@ impl Recording {
     }
 
     fn repeat_until(&mut self, end: i64) -> Result<()> {
-        let (at, length) = (self.written * FRAME, (end - self.written) * FRAME);
+        let (at, length) = (self.written * self.frame, (end - self.written) * self.frame);
         if self.film.repeat(at, length)? {
             self.written = end;
         }
@@ -170,9 +187,9 @@ impl Recording {
 
     fn listen(&mut self, now: i64) {
         self.sounds.look(now);
-        let (time, mixer) = (&self.time, &mut self.mixer);
+        let (time, mixer, frame) = (&self.time, &mut self.mixer, self.frame);
         self.sounds.read(now, |_, slot, packet| {
-            if let Some(at) = time.place(packet.time, FRAME) {
+            if let Some(at) = time.place(packet.time, frame) {
                 mixer.add(slot, at, packet);
             }
         });
@@ -193,7 +210,7 @@ impl Recording {
     pub fn finish(mut self) -> Result<()> {
         // Also after trouble the file is worth completing.
         let last = self.step().and_then(|()| self.fill());
-        let sound = self.write_sound(self.frames * FRAME);
+        let sound = self.write_sound(self.frames * self.frame);
         self.film.finish()?;
         if let Err(e) = last.and(sound) {
             eprintln!("The end of the recording is missing: {e:#}");

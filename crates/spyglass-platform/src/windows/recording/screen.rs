@@ -1,7 +1,7 @@
 //! Pictures of a part of one monitor. Windows.Graphics.Capture delivers the monitor on the graphics
 //! card. `ScreenPictures` copies the chosen part to memory, and `card.rs` leaves it where it is.
 use super::device::Gpu;
-use crate::recording::Pictures;
+use crate::recording::{Inset, Pictures, Placed};
 use anyhow::{bail, Context, Result};
 use spyglass_core::Rect;
 use std::sync::{Arc, Mutex};
@@ -39,6 +39,71 @@ pub(super) trait Source {
     /// Copies the newest picture into `into`, a BGRA texture of that size on the same device.
     /// `false` when nothing changed since the last call.
     fn copy_newest(&mut self, into: &ID3D11Texture2D) -> Result<bool>;
+}
+
+/// A source with the box of the webcam over it. The box covers the same pixels each time, so it
+/// can go over a picture that has it already.
+struct WithInset {
+    gpu: Gpu,
+    source: Box<dyn Source>,
+    placed: Placed,
+    /// The box on the graphics card, because a texture that the CPU reads takes only copies.
+    boxed: Option<((u32, u32), ID3D11Texture2D)>,
+    /// `into` holds a picture of the source.
+    begun: bool,
+}
+
+pub(super) fn with_inset(
+    gpu: Gpu,
+    source: Box<dyn Source>,
+    inset: Option<&Inset>,
+) -> Box<dyn Source> {
+    let Some(inset) = inset else { return source };
+    let placed = Placed::new(inset.clone(), source.size());
+    Box::new(WithInset {
+        gpu,
+        source,
+        placed,
+        boxed: None,
+        begun: false,
+    })
+}
+
+impl Source for WithInset {
+    fn size(&self) -> (u32, u32) {
+        self.source.size()
+    }
+
+    fn copy_newest(&mut self, into: &ID3D11Texture2D) -> Result<bool> {
+        let new = self.source.copy_newest(into)?;
+        self.begun |= new;
+        if !self.begun {
+            return Ok(false);
+        }
+        let moved = self.placed.look();
+        if !new && !moved {
+            return Ok(false);
+        }
+        if let Some((area, pixels)) = self.placed.shown() {
+            let size = (area.width, area.height);
+            if self.boxed.as_ref().is_none_or(|(had, _)| *had != size) {
+                self.boxed = Some((size, self.gpu.plain(size)?));
+            }
+            if let Some((_, boxed)) = &self.boxed {
+                let (x, y) = (area.x as u32, area.y as u32);
+                let (context, data) = (&self.gpu.context, pixels.as_ptr().cast());
+                // SAFETY: `pixels` holds as many pixels as `boxed`, and the box lies inside `into`,
+                // which has the size of the source.
+                unsafe {
+                    if moved {
+                        context.UpdateSubresource(boxed, 0, None, data, area.width * 4, 0);
+                    }
+                    context.CopySubresourceRegion(into, 0, x, y, 0, boxed, 0, None);
+                }
+            }
+        }
+        Ok(true)
+    }
 }
 
 /// What the capture is of.
@@ -212,10 +277,11 @@ pub struct ScreenPictures {
 impl ScreenPictures {
     /// `area` is in physical pixels of the virtual desktop. The part outside its monitor is left
     /// out.
-    pub fn of_area(area: Rect, cursor: bool) -> Result<Self> {
+    pub fn of_area(area: Rect, cursor: bool, inset: Option<&Inset>) -> Result<Self> {
         let gpu = Gpu::any()?;
         let capture = Capture::new(gpu.clone(), Target::Area(area), cursor)?;
-        Self::of(gpu, Box::new(capture))
+        let source = with_inset(gpu.clone(), Box::new(capture), inset);
+        Self::of(gpu, source)
     }
 
     /// The content of one window and nothing else. For tests with a window of their own.
@@ -268,5 +334,68 @@ impl Pictures for ScreenPictures {
             context.Unmap(&self.staging, 0);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::recording::Feed;
+    use spyglass_core::video::{Corner, WebcamSize};
+
+    /// One grey picture, each time the test asks for it.
+    struct Grey(Gpu, Arc<Mutex<bool>>);
+
+    impl Source for Grey {
+        fn size(&self) -> (u32, u32) {
+            (640, 400)
+        }
+        fn copy_newest(&mut self, into: &ID3D11Texture2D) -> Result<bool> {
+            if !std::mem::take(&mut *self.1.lock().unwrap()) {
+                return Ok(false);
+            }
+            let pixels = vec![90u8; 640 * 400 * 4];
+            let grey = self.0.plain((640, 400))?;
+            // SAFETY: as many pixels as the textures have.
+            unsafe {
+                let (context, data) = (&self.0.context, pixels.as_ptr().cast());
+                context.UpdateSubresource(&grey, 0, None, data, 640 * 4, 0);
+                context.CopyResource(into, &grey);
+            }
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn the_webcam_lies_over_the_screen_and_moves_when_the_screen_is_still() {
+        let gpu = Gpu::any().unwrap();
+        let (feed, new) = (Feed::default(), Arc::new(Mutex::new(false)));
+        let inset = Inset {
+            feed: feed.clone(),
+            corner: Corner::TopLeft,
+            size: WebcamSize::Large,
+        };
+        let source = with_inset(
+            gpu.clone(),
+            Box::new(Grey(gpu.clone(), new.clone())),
+            Some(&inset),
+        );
+        let mut pictures = ScreenPictures::of(gpu, source).unwrap();
+        let mut at = |x: usize, y: usize| {
+            let took = pictures.take().unwrap();
+            let mut seen = 0;
+            let mut see = |all: &[u8], pitch: usize| seen = all[y * pitch + x * 4];
+            pictures.read(&mut see).unwrap();
+            (took, seen)
+        };
+        feed.put((320, 240), |into| into.fill(200));
+        assert!(!at(100, 80).0, "no screen yet");
+        *new.lock().unwrap() = true;
+        assert_eq!(at(100, 80), (true, 200));
+        assert_eq!(at(600, 380), (false, 90));
+        feed.put((320, 240), |into| into.fill(30));
+        assert_eq!(at(100, 80), (true, 30));
+        *new.lock().unwrap() = true;
+        assert_eq!(at(100, 80), (true, 30));
     }
 }

@@ -143,6 +143,24 @@ fn offset(unix_ms: i64) -> Option<i32> {
     i32::try_from((local - ticks + MINUTE / 2).div_euclid(MINUTE)).ok()
 }
 
+/// A program that is started and left alone would hold the pipes of this one open, and whoever reads
+/// them would wait for its end too.
+pub fn keep_own_lines() {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
+    let lines = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for line in lines.into_iter().filter(|l| !l.is_null()) {
+        // SAFETY: a handle of this process. Without one, the call fails and nothing happens.
+        let _ = unsafe {
+            SetHandleInformation(HANDLE(line), HANDLE_FLAG_INHERIT.0, Default::default())
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

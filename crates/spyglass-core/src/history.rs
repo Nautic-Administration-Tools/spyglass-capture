@@ -1,8 +1,10 @@
 //! The list of captures, in a SQLite database. The files themselves stay where they are.
+mod read;
 mod schema;
 
 pub use crate::inbox::{Kind, NewEntry};
 use crate::{files, registry::Problem};
+pub use read::Read;
 use rusqlite::{params, params_from_iter, types::Value, Connection, ErrorCode, OpenFlags, Row};
 use std::{
     fmt, fs, io,
@@ -30,6 +32,8 @@ pub struct Entry {
     pub link: Option<String>,
     pub delete_link: Option<String>,
     pub pinned: bool,
+    /// What was read, described or transcribed. See `ai::ResultStore`.
+    pub read: Option<Read>,
 }
 
 impl Entry {
@@ -47,11 +51,19 @@ pub struct Query {
     pub from_ms: Option<i64>,
     /// Up to, but not including, this time.
     pub before_ms: Option<i64>,
-    pub kind: Option<Kind>,
+    /// One of these. Empty: every kind.
+    pub kinds: Vec<Kind>,
     pub pinned_only: bool,
+    /// Only captures with this tag.
+    pub tag: Option<String>,
+    pub category: Option<String>,
+    /// Only results that somebody should look at.
+    pub to_check: bool,
+    /// All pictures first, then videos, animations and sound. Newest first within each.
+    pub by_type: bool,
 }
 
-/// Newest first.
+/// Newest first, or grouped by type.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EntryPage {
     pub entries: Vec<Entry>,
@@ -151,8 +163,8 @@ pub struct History {
     path: PathBuf,
 }
 
-const COLUMNS: &str = "id, path, time_ms, kind, width, height, bytes, app, window_title, text, \
-                       link, delete_link, pinned";
+const COLUMNS: &str = "captures.id, captures.path, time_ms, kind, width, height, bytes, app, \
+                       window_title, text, link, delete_link, pinned";
 
 impl History {
     /// Creates the database when there is none. A file that cannot be used stays unchanged.
@@ -253,12 +265,31 @@ impl History {
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Entry>> {
-        let sql = format!("SELECT {COLUMNS} FROM captures WHERE id = ?1");
+        let sql = format!(
+            "SELECT {COLUMNS}, {} FROM captures{} WHERE captures.id = ?1",
+            read::COLUMNS,
+            read::JOIN
+        );
         match self.db.query_row(&sql, [id], entry) {
             Ok(entry) => Ok(Some(entry)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(self.error(&e)),
         }
+    }
+
+    pub fn knows(&self, path: &Path) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM captures WHERE path = ?1)";
+        let path = self.text_path(path)?;
+        let found = self.db.query_row(sql, [path], |row| row.get(0));
+        found.map_err(|e| self.error(&e))
+    }
+
+    /// The program in a capture. Empty when nobody knows it.
+    pub fn app_of(&self, path: &Path) -> Result<String> {
+        let sql = "SELECT coalesce(max(app), '') FROM captures WHERE path = ?1";
+        let path = self.text_path(path)?;
+        let found = self.db.query_row(sql, [path], |row| row.get(0));
+        found.map_err(|e| self.error(&e))
     }
 
     /// Entries `offset..offset + limit` of the matches, newest first.
@@ -278,8 +309,11 @@ impl History {
         )?;
         values.push(i64::from(limit.min(MAX_PAGE)).into());
         values.push(i64::try_from(offset).unwrap_or(i64::MAX).into());
+        let order = order(query);
         let mut select = read.prepare(&format!(
-            "SELECT {COLUMNS} FROM captures{filter} ORDER BY time_ms DESC, id DESC LIMIT ? OFFSET ?"
+            "SELECT {COLUMNS}, {} FROM captures{}{filter} ORDER BY {order} LIMIT ? OFFSET ?",
+            read::COLUMNS,
+            read::JOIN
         ))?;
         let entries = select
             .query_map(params_from_iter(&values), entry)?
@@ -288,6 +322,22 @@ impl History {
             entries,
             total: total.max(0) as u64,
         })
+    }
+
+    /// The kind and time of every match, in the order of `page`. Small enough to read in one go,
+    /// so that a window can say where each group starts before it reads the entries.
+    pub fn outline(&self, query: &Query) -> Result<Vec<(Kind, i64)>> {
+        let (filter, values) = filter(query);
+        let order = order(query);
+        let sql = format!("SELECT kind, time_ms FROM captures{filter} ORDER BY {order}");
+        let read = || {
+            let mut select = self.db.prepare(&sql)?;
+            let rows = select.query_map(params_from_iter(&values), |row| {
+                Ok((Kind::from_str(&row.get::<_, String>(0)?), row.get(1)?))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        };
+        read().map_err(|e| self.error(&e))
     }
 
     /// Returns false when the entry no longer exists. The same holds for the other setters.
@@ -325,6 +375,37 @@ impl History {
             "path = ?2, search = ?3",
             params![id, self.text_path(path)?, search],
         )
+    }
+
+    /// Another picture or sound was written over this file. `size` is only for a picture. With
+    /// `forget_text` the text goes, because it can tell what is no longer there.
+    pub fn overwritten(
+        &self,
+        path: &Path,
+        size: Option<(u32, u32)>,
+        forget_text: bool,
+    ) -> Result<()> {
+        let bytes = fs::metadata(path).map_or(0, |m| m.len());
+        let ids = || {
+            let mut found = self.db.prepare("SELECT id FROM captures WHERE path = ?1")?;
+            let ids = found.query_map([path.to_str()], |row| row.get::<_, i64>(0))?;
+            ids.collect::<rusqlite::Result<Vec<_>>>()
+        };
+        for id in ids().map_err(|e| self.error(&e))? {
+            self.update(
+                "bytes = ?2, width = coalesce(?3, width), height = coalesce(?4, height)",
+                params![
+                    id,
+                    i64::try_from(bytes).unwrap_or(i64::MAX),
+                    size.map(|s| s.0),
+                    size.map(|s| s.1)
+                ],
+            )?;
+            if forget_text {
+                self.set_text(id, None)?;
+            }
+        }
+        Ok(())
     }
 
     /// Removes the entry. With `CaptureFile::Delete` the file goes first; when that fails, the
@@ -405,18 +486,27 @@ pub fn set_aside(path: &Path) -> Result<PathBuf> {
 
 /// SQLite ignores case only for A to Z, so a lower-case copy is stored for searching.
 fn search_text(path: &Path, app: &str, title: &str, text: Option<&str>) -> String {
-    let file = path.file_name().unwrap_or_default().to_string_lossy();
-    [&file, app, title, text.unwrap_or_default()]
+    let file = file_name(path);
+    [file.as_str(), app, title, text.unwrap_or_default()]
         .join("\n")
         .to_lowercase()
+}
+
+/// As at the start of `search`.
+fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.to_lowercase()
 }
 
 fn filter(query: &Query) -> (String, Vec<Value>) {
     let mut parts = Vec::new();
     let mut values: Vec<Value> = Vec::new();
     for word in query.text.to_lowercase().split_whitespace() {
-        parts.push("instr(search, ?) > 0");
-        values.push(word.to_owned().into());
+        parts.push(
+            "(instr(captures.search, ?) > 0 OR EXISTS (SELECT 1 FROM results s \
+             WHERE s.path = captures.path AND instr(s.search, ?) > 0))",
+        );
+        values.extend([word.to_owned().into(), word.to_owned().into()]);
     }
     if let Some(from) = query.from_ms {
         parts.push("time_ms >= ?");
@@ -426,12 +516,31 @@ fn filter(query: &Query) -> (String, Vec<Value>) {
         parts.push("time_ms < ?");
         values.push(before.into());
     }
-    if let Some(kind) = query.kind {
-        parts.push("kind = ?");
-        values.push(kind.as_str().to_owned().into());
+    let marks;
+    if !query.kinds.is_empty() {
+        let each = vec!["?"; query.kinds.len()].join(", ");
+        marks = format!("kind IN ({each})");
+        parts.push(&marks);
+        values.extend(query.kinds.iter().map(|k| k.as_str().to_owned().into()));
     }
     if query.pinned_only {
         parts.push("pinned <> 0");
+    }
+    if let Some(tag) = &query.tag {
+        parts.push(
+            "EXISTS (SELECT 1 FROM results s JOIN tags t ON t.result = s.id \
+             WHERE s.path = captures.path AND t.tag = ?)",
+        );
+        values.push(tag.clone().into());
+    }
+    if let Some(category) = &query.category {
+        parts.push(
+            "EXISTS (SELECT 1 FROM results s WHERE s.path = captures.path AND s.category = ?)",
+        );
+        values.push(category.clone().into());
+    }
+    if query.to_check {
+        parts.push("EXISTS (SELECT 1 FROM results s WHERE s.path = captures.path AND s.check_it)");
     }
     let text = if parts.is_empty() {
         String::new()
@@ -439,6 +548,16 @@ fn filter(query: &Query) -> (String, Vec<Value>) {
         format!(" WHERE {}", parts.join(" AND "))
     };
     (text, values)
+}
+
+/// A kind that this version does not know is read as a picture, so it is sorted as one.
+fn order(query: &Query) -> &'static str {
+    if query.by_type {
+        "CASE kind WHEN 'video' THEN 1 WHEN 'animation' THEN 2 WHEN 'audio' THEN 3 \
+         WHEN 'document' THEN 4 ELSE 0 END, time_ms DESC, captures.id DESC"
+    } else {
+        "time_ms DESC, captures.id DESC"
+    }
 }
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
@@ -456,6 +575,7 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
         link: row.get(10)?,
         delete_link: row.get(11)?,
         pinned: row.get(12)?,
+        read: read::of(row, 13)?,
     })
 }
 

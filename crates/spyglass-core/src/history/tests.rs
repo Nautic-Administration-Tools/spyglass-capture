@@ -82,6 +82,7 @@ fn entries_survive_reopening() {
         link: Some("https://a.example".into()),
         delete_link: Some("https://d.example".into()),
         pinned: true,
+        read: None,
     };
     assert_eq!(history.get(id).unwrap(), Some(expected));
     assert_eq!(history.get(99).unwrap(), None);
@@ -155,11 +156,56 @@ fn filters_work_together() {
         ..Default::default()
     };
     assert_eq!(ids(&history, &query), [a[2], v, a[1]]);
-    query.kind = Some(Kind::Image);
+    query.kinds = vec![Kind::Image];
     assert_eq!(ids(&history, &query), [a[2], a[1]]);
     query.pinned_only = true;
     query.text = "x".into();
     assert_eq!(ids(&history, &query), [a[1]]);
+}
+
+#[test]
+fn grouped_by_type_the_pages_and_the_outline_have_the_same_order() {
+    let (_dir, history) = open();
+    let kinds = [
+        Kind::Audio,
+        Kind::Image,
+        Kind::Video,
+        Kind::Image,
+        Kind::Animation,
+        Kind::Audio,
+    ];
+    for (i, kind) in kinds.into_iter().enumerate() {
+        history
+            .add(&NewEntry {
+                kind,
+                ..new("x", i as i64)
+            })
+            .unwrap();
+    }
+    let mut query = Query {
+        by_type: true,
+        ..Default::default()
+    };
+    use Kind::{Animation, Audio, Image, Video};
+    let wanted = [
+        (Image, 3),
+        (Image, 1),
+        (Video, 2),
+        (Animation, 4),
+        (Audio, 5),
+        (Audio, 0),
+    ];
+    assert_eq!(history.outline(&query).unwrap(), wanted);
+    // Small pages, as a window reads them.
+    let mut read = Vec::new();
+    for offset in 0..3 {
+        let page = history.page(&query, offset * 2, 2).unwrap();
+        assert_eq!(page.total, 6);
+        read.extend(page.entries.iter().map(|e| (e.kind, e.time_ms)));
+    }
+    assert_eq!(read, wanted);
+    query.kinds = vec![Video, Animation];
+    assert_eq!(history.outline(&query).unwrap(), wanted[2..4]);
 }
 
 #[test]
@@ -266,13 +312,13 @@ fn upgrades_keep_entries_and_undo_a_failed_step() {
     drop(history);
     let before = fs::read(&path).unwrap();
 
-    let first = schema::MIGRATIONS[0];
+    let steps = |new: &[&'static str]| [schema::MIGRATIONS, new].concat();
     let good = "ALTER TABLE captures ADD COLUMN note TEXT NOT NULL DEFAULT 'none'";
-    let error = History::open_with(&path, &[first, good, "ALTER TABLE nothing ADD x"]);
+    let error = History::open_with(&path, &steps(&[good, "ALTER TABLE nothing ADD x"]));
     assert!(matches!(error, Err(HistoryError::Failed { .. })));
     assert_eq!(fs::read(&path).unwrap(), before);
 
-    let history = History::open_with(&path, &[first, good]).unwrap();
+    let history = History::open_with(&path, &steps(&[good])).unwrap();
     assert!(history.get(id).unwrap().is_some());
     let note: String = history
         .db
@@ -285,7 +331,7 @@ fn upgrades_keep_entries_and_undo_a_failed_step() {
     let before = fs::read(&path).unwrap();
     assert!(matches!(
         History::open(&path),
-        Err(HistoryError::Newer { version: 2, .. })
+        Err(HistoryError::Newer { version, .. }) if version == schema::MIGRATIONS.len() as i64 + 1
     ));
     assert_eq!(fs::read(&path).unwrap(), before);
 }
@@ -337,4 +383,81 @@ fn notes_read_from_two_sides_at_once_give_one_entry_each() {
         ALL as u64
     );
     assert!(inbox().waiting().is_empty());
+}
+
+#[test]
+fn what_was_read_is_searched_filtered_and_follows_a_new_name() {
+    use crate::ai::ResultStore;
+    let (dir, history) = open();
+    let store = ResultStore::new(dir.path().join("ai"));
+    let path = |name: &str| dir.path().join(name);
+    history.add(&new(path("Recording 1.m4a"), 1)).unwrap();
+    let picture = NewEntry {
+        app: "Planner".into(),
+        ..new(path("b.png"), 2)
+    };
+    history.add(&picture).unwrap();
+    let id = store.add(&path("Recording 1.m4a")).unwrap().id;
+    let change = |r: &mut crate::ai::Reading| {
+        r.found.tags = vec!["harbour".into(), "crew".into()];
+        r.found.category = "Meeting".into();
+        r.found.description = "Planning of BERTH 4".into();
+        r.checks = vec!["Look".into()];
+    };
+    store.change(&id, change).unwrap();
+    assert_eq!(history.take_in_results(&store).unwrap(), 1);
+    assert_eq!(history.take_in_results(&store).unwrap(), 0);
+    let tagged = Query {
+        tag: Some("crew".into()),
+        ..Default::default()
+    };
+    let other = Query {
+        tag: Some("cre".into()),
+        ..Default::default()
+    };
+    let checks = Query {
+        to_check: true,
+        ..Default::default()
+    };
+    let kind = Query {
+        category: Some("Meeting".into()),
+        ..Default::default()
+    };
+    for query in [&words("berth recording"), &tagged, &checks, &kind] {
+        assert_eq!(ids(&history, query), [1]);
+        assert_eq!(history.outline(query).unwrap().len(), 1);
+    }
+    assert!(ids(&history, &other).is_empty());
+    let read = history.get(1).unwrap().unwrap().read.unwrap();
+    assert_eq!(
+        (read.tags.len(), read.check, read.id.as_str()),
+        (2, true, id.as_str())
+    );
+    assert!(history.get(2).unwrap().unwrap().read.is_none());
+    // The file gets another name, also when that is the first thing the history hears.
+    store
+        .change(&id, |r| {
+            r.earlier_name = Some(std::mem::replace(&mut r.original, path("Berth plan.m4a")));
+            r.reviewed = true;
+        })
+        .unwrap();
+    history.take_in_results(&store).unwrap();
+    let entry = history.get(1).unwrap().unwrap();
+    assert_eq!(entry.path, path("Berth plan.m4a"));
+    assert!(!entry.read.unwrap().check);
+    assert!(ids(&history, &words("recording")).is_empty());
+    assert_eq!(ids(&history, &words("plan.m4a")), [1]);
+    assert_eq!(history.tags().unwrap().len(), 2);
+    assert_eq!(history.app_of(&path("nowhere.png")).unwrap(), "");
+    assert_eq!(history.app_of(&path("b.png")).unwrap(), "Planner");
+    // A later recording with the old name is another one, whatever happens to the first.
+    history.add(&new(path("Recording 1.m4a"), 3)).unwrap();
+    store.change(&id, |r| r.found.tags.clear()).unwrap();
+    history.take_in_results(&store).unwrap();
+    let later = history.get(3).unwrap().unwrap();
+    assert_eq!(later.path, path("Recording 1.m4a"));
+    store.delete(&id).unwrap();
+    history.take_in_results(&store).unwrap();
+    assert!(history.get(1).unwrap().unwrap().read.is_none() && history.tags().unwrap().is_empty());
+    history.index_all(&store).unwrap();
 }

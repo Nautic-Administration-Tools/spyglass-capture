@@ -31,7 +31,10 @@ Play something with sound on this computer while recording. Speak only when the 
 6. Record a window, a full screen (**F**) and an area on a second screen with other scaling.
 7. While recording: press the capture key. Again: lock the screen. Again: quit from the tray. Each gives a playable file.
 8. End `spyglass.exe` in Task Manager while recording: the file must be completed. End `spyglass-recorder.exe`: the panel says it stopped early.
-9. Copy the video and paste it into a folder. Try **Play** and **Show in folder**.
+9. In the window before a video, turn the webcam on. The box must be in the chosen corner, move smoothly and not be mirrored. The light of the camera must be off before **Record** and after **Stop**.
+10. Record with the webcam while another program uses it, with the camera blocked in the Windows privacy settings, and unplug it while recording. The video goes on and a message says why.
+11. Record at 60 pictures a second, at 720p, with each quality, and without the pointer.
+12. Copy the video and paste it into a folder. Try **Play** and **Show in folder**.
 
 ## Audio
 
@@ -46,6 +49,23 @@ Tell everybody in a call before you record it.
 7. Record for an hour. Watch the memory of `spyglass-recorder.exe`.
 8. Turn on separate files: each source has its own file, and they start at the same moment.
 9. Set a key for starting and stopping at once, and use it from another program.
+
+## Text, transcripts and assistants
+
+Use files that hold nothing private.
+
+1. Record audio for a minute with **Write a transcript of audio recordings** on. A notice says that the transcript is ready. The recording has a name with date, time and subject. **Undo name** gives the earlier name back.
+2. Open that recording in the editor. Play it, click a time in the transcript, cut a piece out and save. The original must be unchanged, and the new one must sound right at the cut.
+   Do it again with **Overwrite**. The recording is shorter now, and the version before is in the recycle bin. Restore it: it must play as before. Do the same with a picture in which you hid something, and look whether its shapes are back.
+3. Transcribe a recording while it plays. It must get its name after the player stops, or keep its name when the player holds it for longer than a few seconds.
+4. In Explorer, right-click a picture, a PDF and a sound file, and choose each entry under **Spyglass** (**Show more options** on Windows 11). The outcome comes beside the file. Try several files at once, and a folder on a network.
+5. Turn the menu off. It must be gone at once.
+6. Watch a folder and drop three files in it at the same time, one of them large. Each is converted once. Restart Spyglass: nothing is converted again.
+7. Watch the memory in Task Manager. While a model works, `spyglass-ai.exe` or `llama-server.exe` is large. Afterwards both must be gone.
+8. Work with **Quiet**, **Balanced** and **Full speed** while you use another program.
+9. Pull the plug of a laptop during background work, and record a video during it. The work waits, and goes on afterwards.
+10. With your own ChatGPT plan and the Codex program: turn on the online service and read one picture. Do the same with a key of the Claude API.
+11. Connect Claude through **Connect Claude or another assistant**. Ask it to find a capture, to take a screenshot and to change a tag, with each switch on and off.
 
 ## Start with Windows
 

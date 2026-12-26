@@ -2,7 +2,10 @@ use super::*;
 use crate::testing::{hidden, planner, views, wants_shots, Stage, World, PRIVATE};
 use eframe::egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
-use spyglass_core::history::Query;
+use spyglass_core::{
+    history::{History, Query},
+    inbox::Inbox,
+};
 
 /// Nothing of the private line is left, not even one pixel of its ink.
 fn is_hidden(image: &Bitmap) -> bool {
@@ -215,13 +218,12 @@ fn a_new_capture_in_the_rescue_folder_says_where_it_is() {
 }
 
 #[test]
-fn save_as_never_replaces_the_capture_itself() {
+fn save_as_can_have_every_name_and_ending() {
     let world = World::new();
     let file = world.capture("Berths", &planner(0));
     let finished = Finished::load(&world.services, &file).unwrap();
-    *world.desktop.new_file.lock().unwrap() = Some(file.clone());
-    let problem = save_as(&world.services, &finished).err().unwrap();
-    assert!(problem.message.contains("another name"));
+    let edit = world.services.library.open(&file).unwrap();
+    let save_as = |services: &Services, finished: &Finished| save_as(services, finished, &edit);
     let bare = world.folder.path().join("no ending");
     *world.desktop.new_file.lock().unwrap() = Some(bare.clone());
     save_as(&world.services, &finished).unwrap();
@@ -230,6 +232,143 @@ fn save_as_never_replaces_the_capture_itself() {
     *world.desktop.new_file.lock().unwrap() = Some(jpeg.clone());
     save_as(&world.services, &finished).unwrap();
     assert!(std::fs::read(&jpeg).unwrap().starts_with(&[0xff, 0xd8]));
+}
+
+fn read(world: &World, file: &Path) {
+    let store = crate::ai::results(&world.services);
+    let id = store.about(file, "the old picture").unwrap().id;
+    let change = |r: &mut spyglass_core::ai::Reading| {
+        r.found.title = "Berth plan".into();
+        r.found.tags = vec!["found".into()];
+        let own = vec!["mine".to_owned()];
+        r.corrected = Some(spyglass_core::ai::Shown {
+            tags: own,
+            ..r.found.clone()
+        });
+    };
+    store.change(&id, change).unwrap();
+}
+
+#[test]
+fn overwriting_puts_the_edits_in_the_file_and_keeps_the_version_before() {
+    let world = World::new();
+    let picture = planner(0);
+    let file = world.capture("Berths", &picture);
+    world.leave(&file, 0, "Berths");
+    let history = History::open(&world.services.paths.history_file()).unwrap();
+    let inbox = Inbox::new(world.services.paths.inbox());
+    history.take_in(&inbox).unwrap();
+    let id = history.page(&Query::default(), 0, 1).unwrap().entries[0].id;
+    history.set_text(id, Some("the private line")).unwrap();
+    read(&world, &file);
+    // Without a recycle bin, so that the version before can be looked at.
+    *world.desktop.no_bin.lock().unwrap() = Some("This drive has no recycle bin.".into());
+    let mut edit = world.services.library.open(&file).unwrap();
+    edit.document = hidden();
+    world.services.library.finish(&edit).unwrap();
+
+    let mut stage = world.open(EditPage::new(file.clone()));
+    ready(&mut stage);
+    stage.click("Overwrite the capture");
+    stage.wait_for("Saved. The version before is beside it");
+    assert!(stage.has("It still shows what you hid or cut off."));
+    let now = || codec::decode(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(is_hidden(&now()));
+    let library = &world.services.library;
+    assert!(picture::is_untouched(
+        &library.open(&file).unwrap().document
+    ));
+    assert!(library.unfinished().unwrap().edits.is_empty());
+    // With the version before come its edits.
+    let before = file.with_file_name("Berths (before editing).png");
+    let old = codec::decode(&std::fs::read(&before).unwrap()).unwrap();
+    assert_eq!(old, picture);
+    assert_eq!(library.open(&before).unwrap().document, hidden());
+    // Nothing tells what is under the cover, and the tags of the user stay.
+    let entry = history.get(id).unwrap().unwrap();
+    assert_eq!(entry.text, None);
+    assert_eq!(entry.bytes, std::fs::metadata(&file).unwrap().len());
+    let result = crate::ai::results(&world.services).of(&file).unwrap();
+    assert_eq!(result.shown().tags, ["mine"]);
+    assert!(result.shown().title.is_empty() && result.found.tags.is_empty());
+
+    // The same editor goes on with the new picture. Nothing is drawn twice.
+    ready(&mut stage);
+    stage.click("Overwrite the capture");
+    stage.wait_for("Nothing changed, so there is nothing to overwrite.");
+    let first = now();
+    place_box(&mut stage);
+    *world.desktop.no_bin.lock().unwrap() = None;
+    stage.click("Overwrite the capture");
+    stage.wait_for("Saved. The version before is in the recycle bin.");
+    assert!(now() != first);
+    assert_eq!(world.desktop.recycled.lock().unwrap().len(), 1);
+    // A box hides nothing, so what is known of the picture stays.
+    let result = crate::ai::results(&world.services).of(&file).unwrap();
+    assert_eq!(result.shown().tags, ["mine"]);
+}
+
+#[test]
+fn save_as_over_the_capture_itself_overwrites_it() {
+    let world = World::new();
+    let file = world.capture("Berths", &planner(0));
+    let mut stage = world.open(EditPage::new(file.clone()));
+    ready(&mut stage);
+    place_box(&mut stage);
+    *world.desktop.new_file.lock().unwrap() = Some(file.clone());
+    stage.key(Modifiers::COMMAND, Key::S);
+    stage.wait_for("Saved. The version before is in the recycle bin.");
+    let now = codec::decode(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(now != planner(0));
+}
+
+#[test]
+fn closing_right_after_overwriting_waits_and_draws_nothing_twice() {
+    let world = World::new();
+    let file = world.capture("Berths", &planner(0));
+    let mut stage = world.open(EditPage::new(file.clone()));
+    ready(&mut stage);
+    place_box(&mut stage);
+    stage.h.get_by_label("Overwrite the capture").click();
+    stage.steps(1);
+    let (ctx, services) = (stage.h.ctx.clone(), world.services.clone());
+    // Not drawn again: the window is closing.
+    let page = &mut stage.h.state_mut().page;
+    while page.may_close(&ctx, &services) == Leave::Wait {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    services.saver.flush();
+    let edit = services.library.open(&file).unwrap();
+    assert!(picture::is_untouched(&edit.document));
+    assert!(services.library.unfinished().unwrap().edits.is_empty());
+    assert_eq!(world.desktop.recycled.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_capture_that_cannot_be_overwritten_is_unchanged_and_the_edits_stay() {
+    let world = World::new();
+    let file = world.capture("Berths", &planner(0));
+    let mut stage = world.open(EditPage::new(file.clone()));
+    ready(&mut stage);
+    place_box(&mut stage);
+    let before = std::fs::read(&file).unwrap();
+    // As Windows does for a file that another program holds.
+    #[cfg(windows)]
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).share_mode(1).open(&file).unwrap()
+    };
+    stage.click("Overwrite the capture");
+    #[cfg(windows)]
+    {
+        stage.wait_for("The capture was not overwritten.");
+        drop(held);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        stage.wait_for("Duplicate");
+        let folder = std::fs::read_dir(file.parent().unwrap()).unwrap();
+        assert_eq!(folder.count(), 1);
+    }
 }
 
 #[test]

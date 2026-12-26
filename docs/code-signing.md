@@ -24,7 +24,7 @@ A committer reviews every change from somebody else before it is merged. An appr
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-Spyglass sends no usage data and does not look for updates. When you choose **Share**, it sends the capture to the folder or server that you set up, and the privacy policy of that server applies. A plugin for sharing works in the same way.
+Spyglass sends no usage data and does not look for updates. When you choose **Share**, it sends the capture to the folder or server that you set up, and the privacy policy of that server applies. A plugin for sharing works in the same way. Models for transcripts and descriptions are downloaded from GitHub and Hugging Face only after you agree. When you turn on an online service (ChatGPT or the Claude API), Spyglass sends it the pictures, pages and text that you ask it to read. An AI assistant that you connect can send what it reads to its own service.
 
 ## Changes to your computer
 

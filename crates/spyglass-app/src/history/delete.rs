@@ -157,7 +157,7 @@ impl HistoryPage {
                 }
                 Ok(Done::Recycled)
             }
-            Err(RecycleError::NotPossible(why)) => Ok(Done::NoBin(entry, why)),
+            Err(RecycleError::NotPossible(why)) => Ok(Done::NoBin(Box::new(entry), why)),
             Err(e) => {
                 log::failed("Moving a capture to the recycle bin", &e);
                 let text = format!("{e} The capture is still in its place.");

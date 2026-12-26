@@ -6,6 +6,7 @@ mod video;
 
 pub(crate) use audio::audio;
 pub(crate) use choose::choose;
+use files::ask_for;
 pub(crate) use files::discard_if_empty;
 pub(crate) use video::video;
 

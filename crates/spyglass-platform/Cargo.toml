@@ -30,6 +30,25 @@ recording = [
     "windows/Win32_UI_Shell_PropertiesSystem",
 ]
 
+# Programs that end together, their share of the computer, memory and power. Only for `spyglass-ai`.
+work = [
+    "windows/Win32_Security",
+    "windows/Win32_System_JobObjects",
+    "windows/Win32_System_Power",
+    "windows/Win32_System_ProcessStatus",
+    "windows/Win32_System_SystemInformation",
+]
+
+# Reads, plays and writes sound files. For the studio and `spyglass-ai`.
+sound = [
+    "windows/Win32_Media_Audio",
+    "windows/Win32_Media_MediaFoundation",
+    "windows/Win32_Security",
+    "windows/Win32_System_Com_StructuredStorage",
+    "windows/Win32_System_Variant",
+    "windows/Win32_UI_Shell_PropertiesSystem",
+]
+
 # Made-up pictures on the graphics card and the cost of the process, for the video bench.
 bench = ["recording", "windows/Win32_System_ProcessStatus", "windows/Win32_System_Threading"]
 
@@ -52,6 +71,7 @@ windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
     "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Xps",

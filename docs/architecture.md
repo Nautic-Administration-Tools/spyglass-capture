@@ -14,6 +14,7 @@ spyglass-app            the studio: home, editor, settings, history; starts on d
   spyglass-plugin-client  starts the worker and offers its effects to the registry
 spyglass-recorder       records one video or audio file; started for it, gone afterwards
 spyglass-plugin-worker  WebAssembly effects (wasmi) in a separate program, on demand
+spyglass-ai             text, transcripts, descriptions and AI assistants; ends when nothing waits
 ```
 
 | Crate | May depend on | Must not contain |
@@ -25,22 +26,24 @@ spyglass-plugin-worker  WebAssembly effects (wasmi) in a separate program, on de
 | `spyglass-ui-model` | core, platform traits | Any GUI toolkit |
 | `spyglass-resident` | ui-model, platform, winit, softbuffer, tiny-skia | egui, OpenGL, SQLite, HTTP |
 | `spyglass-recorder` | core, platform with `recording` | Windows, product rules of the resident |
-| `spyglass-app` | all of the above, egui | Logic that a test could cover without a window |
+| `spyglass-ai` | core, platform, share (network), ui-model (questions to the resident) | Windows. Libraries of others only in a child process |
+| `spyglass-app` | all of the above except `spyglass-ai`, egui | Logic that a test could cover without a window |
 
-### Two exceptions to "only `spyglass-platform` calls the operating system"
+### Exceptions to "only `spyglass-platform` calls the operating system"
 
 Each is one small file, so that these crates stay free of the rest of the platform crate.
 
 | File | What it calls | Why there |
 |---|---|---|
 | `spyglass-plugin-client/src/confine.rs` | Windows job objects | The limits must be in place before the worker gets any data, by the code that starts it. |
+| `spyglass-ai/src/speech/engine.rs`, `spyglass-ai/src/read/pdf/ffi.rs` | sherpa-onnx and pdfium, loaded from the data folder | They are not the operating system, and only the child process that does this one thing may load them. |
 | `spyglass-share/src/http/system_proxy.rs` | WinHTTP, to read the proxy settings | The choice belongs to one request, and a plugin must not influence it. |
 
 Encryption for uploads also comes from the operating system, through the `native-tls` library.
 
 ## Video and audio
 
-`spyglass-recorder` is a program of its own, started by the resident for one recording, because Direct3D and Media Foundation would stay loaded in the resident. It captures with Windows.Graphics.Capture. On the graphics card the picture is cut, scaled, converted to NV12 and encoded without a copy in memory. When the card refuses, the next way is tried: conversion by the processor with the encoder of the card, then with the encoder of Windows. The setting `video_on_graphics_card` turned off allows only the last way. A picture that does not change is written twice a second instead of 30 times. It takes sound with WASAPI and writes fragmented MP4 (H.264 and AAC) with the sink writer of Media Foundation. These calls are in `spyglass-platform` behind the feature `recording`, which only the recorder turns on. Pictures, sound, clock and encoder are traits, so tests use made-up ones.
+`spyglass-recorder` is a program of its own, started by the resident for one recording, because Direct3D and Media Foundation would stay loaded in the resident. It captures with Windows.Graphics.Capture. On the graphics card the picture is cut, scaled, converted to NV12 and encoded without a copy in memory. The webcam (`camera.rs`) is read on a thread of its own, made small by the processor and copied over a corner of each picture before the conversion, so it works on every way. A webcam that fails never stops the video. When the card refuses, the next way is tried: conversion by the processor with the encoder of the card, then with the encoder of Windows. The setting `video_on_graphics_card` turned off allows only the last way. A picture that does not change is written twice a second instead of 15, 30 or 60 times. It takes sound with WASAPI and writes fragmented MP4 (H.264 and AAC) with the sink writer of Media Foundation. These calls are in `spyglass-platform` behind the feature `recording`, which only the recorder turns on. Pictures, sound, clock and encoder are traits, so tests use made-up ones.
 
 The two programs talk in JSON lines over standard input and output (`spyglass_core::recording`). When the resident is gone, the end of the input makes the recorder finish the file and leave the history note. When the recorder dies or stays silent, the resident keeps what it wrote: a fragmented file plays up to its last fragment. When a recording ends, `spyglass_core::mp4::settle` adds one index for the whole file at its end and turns the fragments into empty boxes, all in place. So the file stores its length and players can jump in it, and an hour of sound takes about half a second. The resident does the same for a file that a lost recorder left. The resident starts the recorder of a video at the beginning of the countdown (`Job::wait`) and sends `Go` when it ends, so the recording begins at once.
 
@@ -48,16 +51,48 @@ An audio recording is a second recorder process beside the capture flow, so capt
 
 The studio starts the recorder itself with `Listen` to fill the list of sources and show their levels. That writes no file.
 
+## Text, transcripts and descriptions
+
+`spyglass-ai` does all work with models. The studio, the resident and the Explorer menu only write jobs; they never load a model. More is in [ai-plan.md](ai-plan.md) and the formats are in [ai-files.md](ai-files.md).
+
+```text
+studio, resident, Explorer, assistant
+        | one JSON file per job in <data>/ai/queue, moved by renaming
+spyglass-ai work            one at a time (worker.lock); ends when nothing waits
+  |- spyglass-ai speech     loads sherpa-onnx and the speech model
+  |- spyglass-ai read       opens pictures and PDF files (Windows OCR, pdfium)
+  |- llama-server           the vision model, on 127.0.0.1 with a random port and key
+        | results/<id>.json is the truth; changed/<id> tells the history
+studio: History::take_in_results puts it in the SQLite index
+```
+
+- **Memory comes back** because each engine is a process. After the last file it stays for the time in the settings (0 by default means that it ends at once), then the whole program ends. A job object ends the children with their parent, also after a crash.
+- **It keeps out of the way.** The processor share, priority and Windows efficiency mode come from the settings, for work that the user asked for and for background work apart. Background work waits on battery, during a video recording, and while there is not enough free memory.
+- **A crash repeats nothing.** Finished steps are noted in the job. After three tries the job is marked as failed.
+- **What people corrected is never overwritten.** A result holds what the machine found and what the user made of it apart from each other.
+- **The network** is used for the download of a part that the user agreed to, and for the online service when the user chose one. Nothing else.
+- `spyglass-ai mcp` serves AI assistants over standard input and output, see [agents.md](agents.md). It asks the resident for captures and recordings.
+
+The sound editor of the studio keeps a list of pieces (`spyglass_core::sound::Edit`). The file on the disk changes only with "Overwrite"; saving writes a new recording and cuts the transcript along.
+
 ## Contracts
 
 - `Bitmap` is the only image type between crates: 8-bit RGBA, sRGB, straight alpha.
 - `Rect` is in physical pixels and can be negative on a second monitor. Convert to GUI points only in the app.
-- `Document` holds the annotations. The original image is never changed. Preview and export use the same renderer, so they match.
+- `Document` holds the annotations. The original image changes only with "Overwrite", see below. Preview and export use the same renderer, so they match.
 - `Registry` holds effects and destinations, built-in or plugin. Identifiers are text.
 - `Job` runs long work with cancel, progress and a time limit.
 - Platform backends report `Capabilities`, so the interface can hide what a system cannot do. Wayland will not list windows, for example.
 - A capture may wait for a question of the system or be refused, so it never runs on the UI thread. `advice.rs` holds the explanation and the one next step for every limit. See [porting.md](porting.md).
 - Texts take the names of the system from `spyglass_platform::NAMES` and key names from `spyglass_core::keyboard`.
+
+## Overwriting
+
+`files::exchange` gives the old file a second name, `<name> (before editing)`, and then replaces it in one step, so the name is never without a file. The old version goes to the recycle bin, or stays beside the new one when there is no bin. The edits of a picture move to the old version (`Library::moved`). When something was covered or cut off, the text that was read is forgotten, because it could tell what is no longer visible. Nothing is overwritten while the background work reads the file.
+
+## Reading a page
+
+`read/turn.rs` lets Windows look at the page. When most letters are not in words, it tries the other three directions, and the next page starts with the one that worked. `read/unread.rs` looks for ink that is not in a word, a line or a picture. Only those pieces go to the vision model (`steps/notes.rs`), which is much faster than the whole page, and leaves the printed text to the engine that makes fewer mistakes in names and numbers.
 
 ## Capture path
 

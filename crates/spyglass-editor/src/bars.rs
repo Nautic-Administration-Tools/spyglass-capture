@@ -9,7 +9,7 @@ use egui::{vec2, Align, Label, Layout, Popup, Response, RichText, Sense, Stroke,
 use spyglass_ui_model::icons::Icon as Shared;
 
 pub(crate) const GAP: f32 = 2.0;
-/// Between the three or four main actions.
+/// Between the main actions.
 const ACTION_GAP: f32 = 6.0;
 
 struct Main {
@@ -46,6 +46,14 @@ impl Editor {
             "Save as a new file",
             "Your capture itself stays unchanged.",
         );
+        let over = main(
+            o.overwrite,
+            EditorAction::Overwrite,
+            Shared::Save,
+            "Overwrite",
+            "Overwrite the capture",
+            "Your changes become a fixed part of it. The version before goes to the recycle bin.",
+        );
         if let Some(save) = &mut save {
             save.button.key = "Ctrl+S";
         }
@@ -66,7 +74,7 @@ impl Editor {
             "Keeps the picture above other windows.",
         );
         // The order of the panel after a capture.
-        let more = [save, share, pin].into_iter().flatten();
+        let more = [save, over, share, pin].into_iter().flatten();
         std::iter::once(copy).chain(more).collect()
     }
 
@@ -92,7 +100,7 @@ impl Editor {
     fn tools_width(&self, ui: &Ui, more: &str) -> f32 {
         let labels = Tool::MAIN.map(Tool::label);
         let lead = self.lead.iter().map(|b| b.label);
-        let toggle = (ui.ctx().content_rect().width() < 900.0).then_some("Properties");
+        let toggle = self.is_narrow(ui.ctx()).then_some("Properties");
         let labels = labels.into_iter().chain([more, "Undo", "Redo"]);
         let tools: f32 = labels
             .chain(lead)
@@ -132,6 +140,8 @@ impl Editor {
                     .selected(self.tool() == tool);
                 if button.show_tall(ui).clicked() {
                     self.session.set_tool(tool);
+                    // Also when it was the tool already.
+                    self.wants_properties |= tool != Tool::Select;
                 }
             }
             self.more_shapes(ui, long);
@@ -141,6 +151,7 @@ impl Editor {
                 (Icon::Redo, "Redo", "Ctrl+Y", self.session.can_redo()),
             ] {
                 let button = |ui: &mut Ui| Button::new(icon, label).key(key).show_tall(ui);
+                make_room(ui, tall_width(ui, label));
                 if ui.add_enabled_ui(on, button).inner.clicked() {
                     if icon == Icon::Undo {
                         self.session.undo();
@@ -155,6 +166,7 @@ impl Editor {
                     .selected(self.properties_open);
                 if toggle.show_tall(ui).clicked() {
                     self.properties_open = !self.properties_open;
+                    self.wants_properties |= self.properties_open;
                 }
             }
             if wide {
@@ -284,6 +296,7 @@ fn host_buttons(ui: &mut Ui, buttons: &[HostButton]) -> Option<usize> {
             button = button.selected(true);
         }
         let show = |ui: &mut Ui| button.show_tall(ui);
+        make_room(ui, tall_width(ui, host.label));
         if ui.add_enabled_ui(host.enabled, show).inner.clicked() {
             clicked = Some(at);
         }
@@ -298,7 +311,19 @@ pub(crate) fn done_button() -> Button<'static> {
         .tip("Keeps the text. A click beside it does the same.")
 }
 
+/// Goes to the next line of a row that wraps, when this does not fit. egui does that by itself only
+/// for a control that is not in a `Ui` of its own, as one that can be disabled is.
+fn make_room(ui: &mut Ui, width: f32) {
+    if ui.layout().main_wrap && ui.available_size_before_wrap().x < width {
+        ui.end_row();
+    }
+}
+
 fn tall_divider(ui: &mut Ui) {
+    // At the end of a line that wraps, the new line divides already.
+    if ui.layout().main_wrap && ui.available_size_before_wrap().x < 80.0 {
+        return ui.end_row();
+    }
     let (rect, _) = ui.allocate_exact_size(vec2(9.0, 44.0), Sense::hover());
     let line = Stroke::new(1.0, tint(colors(ui).border));
     ui.painter()

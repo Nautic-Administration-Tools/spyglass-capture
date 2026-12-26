@@ -1,7 +1,7 @@
 //! A made-up computer: devices, programs and their sound, on a clock of the test or a real one.
 #![allow(dead_code)]
 use anyhow::{bail, Result};
-use spyglass_core::{recording::Job, Rect};
+use spyglass_core::recording::Job;
 use spyglass_platform::{
     recording::{
         Clock, Device, Encoder, Flow, Packet, Pictures, Program, Session, Sound, SoundSystem,
@@ -279,7 +279,7 @@ impl Devices for Fake {
         Ok(Rc::new(self.system.clone()))
     }
 
-    fn pictures(&mut self, _: Rect) -> Result<Box<dyn Pictures>> {
+    fn pictures(&mut self, _: &Job) -> Result<Box<dyn Pictures>> {
         Ok(Box::new(Colour::new(128, 96).0))
     }
 

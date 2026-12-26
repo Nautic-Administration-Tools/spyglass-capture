@@ -4,8 +4,23 @@ Spyglass Capture is in alpha. Every release can contain changes that break somet
 
 ## 0.4.1 alpha
 
-Not released yet.
+Released on 26 December 2026.
 
+- **Read the captures you already have**, under Text and AI, and a **Settings** button in the editor.
+- **A link for tips** on Ko-fi, at the bottom of the settings.
+- **Transcripts** of audio and video on your own computer, in Dutch, German, French, Spanish, English and Italian, with Parakeet TDT 0.6B v3 or Whisper. A notice says when one is ready, and the recording gets a name with date, time and subject.
+- **Text of pictures and PDF files** with headings, tables and page numbers, and **descriptions, categories and tags** by a vision model on your computer. You can correct everything, and the history finds it.
+- **A sound editor** in the editor window: cut, copy, silence, louder, softer and fade.
+- **Spyglass in the menu of Explorer**, and **folder rules** that convert new files to Markdown, JSON or XML.
+- **AI assistants** such as Claude and Codex can use Spyglass, off until you allow it. Reading with your ChatGPT plan or a key of the Claude API is possible too.
+- **Overwrite** in the editor, for pictures and sound recordings. The version before goes to the recycle bin.
+- **Search in the editor** by name, tag and text, and **Text and tags** as a tab in the side bar.
+- Scans that lie sideways or upside down are turned before they are read, tables keep their columns better, and handwriting is read by the vision model.
+- Models use memory only while they work.
+- Recordings show inside the editor. Filters for pictures, videos and audio, and groups by day, month and type in the history.
+- A webcam in a corner of a video, and choices before each video.
+- A shortcut says what already uses it while you choose it.
+- Captures show much sooner in the editor, and opened windows come to the front.
 - The recorder and the plugin worker show their name and version in the file properties.
 - Releases can be signed once SignPath Foundation accepts the project. See the [code signing policy](docs/code-signing.md).
 

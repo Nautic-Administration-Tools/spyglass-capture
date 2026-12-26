@@ -1,5 +1,6 @@
 //! Saves captures with the settings of the user, and leaves a note for the history of the studio.
 use spyglass_core::{
+    ai::{self, settings::NewPictures, Want},
     audio::AudioSource,
     files,
     inbox::{Inbox, Kind, NewEntry},
@@ -9,7 +10,7 @@ use spyglass_core::{
     memory::Memory,
     naming::{self, NameContext, Stamp},
     paths::Paths,
-    recording::{AudioJob, Job},
+    recording::{AudioJob, Job, Transcript},
     registry::Problem,
     settings::{ImageFormat, Settings},
     Bitmap,
@@ -167,8 +168,10 @@ impl Store {
             window_title: target.window_title.clone(),
             sounds: settings.video_sounds.clone(),
             processor_only: !settings.video_on_graphics_card,
+            options: settings.video.clone(),
             // Started during the countdown, and it records from `Go` on.
             wait: true,
+            transcript: self.transcript(&settings, settings.ai.transcribe_video),
         }
     }
 }
@@ -220,6 +223,38 @@ impl Store {
             stem,
             inbox: self.paths.inbox(),
             time_ms,
+            transcript: self.transcript(&settings, settings.ai.transcribe_audio),
+        }
+    }
+}
+
+impl Store {
+    fn transcript(&self, settings: &Settings, wanted: bool) -> Option<Transcript> {
+        wanted.then(|| Transcript::from_settings(self.paths.ai(), &settings.ai))
+    }
+
+    /// What happens with every new picture, when the user asked for that.
+    fn read_by_itself(&self, settings: &Settings, entry: &NewEntry) {
+        let want = match settings.ai.new_pictures {
+            NewPictures::Nothing => return,
+            NewPictures::Text => vec![Want::Text],
+            NewPictures::Everything => vec![Want::Text, Want::Describe],
+        };
+        let work = ai::Work {
+            file: entry.path.clone(),
+            want,
+            asked: ai::Asked::Automatic,
+            application: entry.app.clone(),
+            time_ms: entry.time_ms,
+            ..ai::Work::default()
+        };
+        match ai::Queue::new(self.paths.ai()).add(work) {
+            Ok(_) => {
+                if let Err(e) = spyglass_platform::work::start_ai_work() {
+                    log::failed("Starting the work on a new picture", e);
+                }
+            }
+            Err(e) => log::failed("Asking for the text of a new picture", e),
         }
     }
 }
@@ -294,6 +329,7 @@ impl CaptureStore for Store {
             eprintln!("The capture could not be added to the history: {e}");
             log::failed("Adding a capture to the history", e);
         }
+        self.read_by_itself(&settings, &entry);
         Ok(saved)
     }
 

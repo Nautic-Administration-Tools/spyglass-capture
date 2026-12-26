@@ -2,8 +2,11 @@
 //! traits keep the sources apart from the writer, so tests can feed made-up pictures and sound.
 //! Only `spyglass-recorder` turns this on, so the resident carries none of it.
 use anyhow::{bail, Result};
+use spyglass_core::video::VideoQuality;
 
+mod inset;
 mod nv12;
+pub use inset::{Feed, Inset, Placed};
 pub use nv12::{nv12_bytes, nv12_from_bgra};
 
 /// Sound is 16-bit stereo at this rate everywhere.
@@ -114,6 +117,22 @@ pub trait Encoder {
     fn sound(&mut self, samples: &[i16], at: i64) -> Result<()>;
     /// Completes the file.
     fn finish(self: Box<Self>) -> Result<()>;
+}
+
+/// How a video is encoded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rate {
+    pub fps: u32,
+    pub quality: VideoQuality,
+}
+
+impl From<u32> for Rate {
+    fn from(fps: u32) -> Self {
+        Self {
+            fps,
+            quality: VideoQuality::default(),
+        }
+    }
 }
 
 /// Which way a sound device goes. Speakers are recorded through loopback.

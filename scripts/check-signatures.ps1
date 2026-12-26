@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $Files) {
     $version = [regex]::Match((Get-Content "$root\Cargo.toml" -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
-    $Files = 'spyglass', 'spyglass-studio', 'spyglass-recorder', 'spyglass-plugin-worker' |
+    $Files = 'spyglass', 'spyglass-studio', 'spyglass-recorder', 'spyglass-ai', 'spyglass-plugin-worker' |
         ForEach-Object { "$root\target\package\Spyglass-Capture-$version-Windows\$_.exe" }
     $Files += "$root\dist\release\Spyglass-Capture-Setup.exe"
 }

@@ -3,6 +3,7 @@ mod capture;
 mod clipboard;
 mod com;
 mod dib;
+pub(crate) mod explorer_menu;
 mod hotkeys;
 mod hurry;
 mod keys;
@@ -15,15 +16,18 @@ mod recycle_bin;
 mod save_dialog;
 mod secrets;
 mod video_help;
+pub(crate) mod watch;
 mod window_list;
 mod window_picture;
+#[cfg(feature = "work")]
+pub mod work;
 
 pub use hurry::{hurry, Hurry};
 pub use lock::screen_is_locked;
 pub use messages::{open_folder, show_message};
 pub use own_windows::{
-    allow_foreground, make_tool_window, set_window_opacity, show_window, utc_offset_minutes,
-    work_area,
+    allow_foreground, keep_own_lines, make_tool_window, set_window_opacity, show_window,
+    utc_offset_minutes, work_area,
 };
 pub use print_screen::{print_screen_opens_snipping_tool, set_print_screen_opens_snipping_tool};
 pub use recycle_bin::move_to_recycle_bin;
@@ -33,6 +37,8 @@ pub use video_help::{
 };
 #[cfg(feature = "recording")]
 pub mod recording;
+#[cfg(feature = "sound")]
+pub mod sound;
 
 use crate::{
     Capabilities, Clipboard, Hotkeys, ScreenCapture, SecretStore, TextRecognition, WindowList,

@@ -3,6 +3,7 @@
 mod messages;
 pub mod panel_state;
 pub mod runner;
+mod setup;
 #[cfg(test)]
 mod tests;
 mod unsaved;
@@ -17,11 +18,12 @@ use crate::{
 };
 pub use messages::{BarAction, Effect, Event, NoCapture, VideoTarget};
 use panel_state::{Content, PanelState, Step};
+pub use setup::{is_standard, SetupAction, VideoChoices, VideoSetup};
 use spyglass_core::Rect;
 use spyglass_platform::{Frame, Monitor, WindowInfo};
 use std::sync::Arc;
 use unsaved::Unsaved;
-pub use video::{Recording, COUNTDOWN_SECONDS};
+pub use video::Recording;
 
 /// The frozen desktop with everything the overlay needs.
 #[derive(Clone, Debug)]
@@ -44,6 +46,8 @@ pub enum Phase {
     Taking(Direct),
     /// A delayed capture waits, so the user can open a menu.
     Counting,
+    /// The window with the choices for a video.
+    SettingUpVideo(Box<VideoSetup>),
     /// The countdown before a video.
     CountingVideo(Box<VideoTarget>),
     Recording(Box<Recording>),
@@ -90,6 +94,8 @@ pub struct Flow {
     /// Counts how often the panel was shown, so the view restarts its timer.
     pub panel_shows: u64,
     pub behaviour: Behaviour,
+    /// The remembered choices for videos, from the settings.
+    pub video: VideoChoices,
     /// The shell keeps it for the next start.
     pub last_region: Option<Rect>,
     /// Captures that are on no disk yet, so that nothing is lost when another one follows.
@@ -161,6 +167,8 @@ impl Flow {
             Event::Cancelled => match std::mem::take(&mut self.phase) {
                 Phase::Counting => vec![Effect::StopCountdown],
                 Phase::CountingVideo(_) => Self::call_off_video(),
+                // Nothing was opened or changed yet.
+                Phase::SettingUpVideo(_) => Vec::new(),
                 // Escape does not end a recording.
                 phase @ Phase::Recording(_) => {
                     self.phase = phase;
@@ -214,6 +222,13 @@ impl Flow {
                 Vec::new()
             }
             Event::Bar(action) => self.bar(action),
+            Event::Setup(action) => self.set_up(action),
+            Event::Cameras(found) => {
+                if let Phase::SettingUpVideo(setup) = &mut self.phase {
+                    setup.found(found);
+                }
+                Vec::new()
+            }
             Event::Recorder(report) => self.recorder(report),
             Event::RecorderLost { kept } => self.recorder_lost(kept),
             Event::Interrupted => self.stop_recording(),
@@ -294,7 +309,7 @@ impl Flow {
             Phase::Taking(_) => Vec::new(),
             Phase::Counting => self.after_countdown(|flow| flow.look(mode)),
             // `run_around_video` answers these.
-            Phase::CountingVideo(_) | Phase::Recording(_) => Vec::new(),
+            Phase::SettingUpVideo(_) | Phase::CountingVideo(_) | Phase::Recording(_) => Vec::new(),
         }
     }
 
@@ -314,6 +329,7 @@ impl Flow {
             | Phase::Freezing(_)
             | Phase::Picking
             | Phase::Taking(_)
+            | Phase::SettingUpVideo(_)
             | Phase::CountingVideo(_)
             | Phase::Recording(_) => {
                 self.panel_visible = false;
@@ -376,7 +392,7 @@ impl Flow {
                 self.phase = Phase::Taking(direct);
                 self.after_countdown(Self::freeze)
             }
-            phase @ (Phase::CountingVideo(_) | Phase::Recording(_)) => {
+            phase @ (Phase::SettingUpVideo(_) | Phase::CountingVideo(_) | Phase::Recording(_)) => {
                 self.phase = phase;
                 Vec::new()
             }

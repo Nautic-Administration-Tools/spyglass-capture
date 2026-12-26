@@ -15,7 +15,7 @@ $dist = Join-Path $root 'dist'
 $release = Join-Path $dist 'release'
 $ready = Join-Path $dist $name
 $folder = Join-Path $root "target\package\$name"
-$running = Get-Process spyglass, spyglass-studio, spyglass-recorder, spyglass-plugin-worker -ErrorAction Ignore |
+$running = Get-Process spyglass, spyglass-studio, spyglass-recorder, spyglass-plugin-worker, spyglass-ai, llama-server -ErrorAction Ignore |
     Where-Object { $_.Path -and $_.Path.StartsWith($ready + '\') }
 if ($running) { throw "Quit Spyglass first: it runs from $ready" }
 
@@ -29,6 +29,7 @@ if ($Step -in 'All', 'Programs') {
         @('spyglass-resident', 'small'),
         @('spyglass-app', 'small'),
         @('spyglass-recorder', 'small'),
+        @('spyglass-ai', 'small'),
         @('spyglass-plugin-worker', 'release')
     )
     foreach ($build in $builds) {
@@ -38,8 +39,8 @@ if ($Step -in 'All', 'Programs') {
 
     if (Test-Path $folder) { Remove-Item $folder -Recurse -Force -Confirm:$false }
     New-Item -ItemType Directory $folder | Out-Null
-    Copy-Item target\small\spyglass.exe, target\small\spyglass-recorder.exe $folder
-    Copy-Item target\small\spyglass-studio.exe, target\release\spyglass-plugin-worker.exe, LICENSE, docs\user-guide.md, docs\third-party.md $folder
+    Copy-Item target\small\spyglass.exe, target\small\spyglass-recorder.exe, target\small\spyglass-ai.exe $folder
+    Copy-Item target\small\spyglass-studio.exe, target\release\spyglass-plugin-worker.exe, LICENSE, docs\user-guide.md, docs\ai-files.md, docs\agents.md, docs\third-party.md $folder
     $latin = [Text.Encoding]::Latin1
     $me = $latin.GetString([Text.Encoding]::UTF8.GetBytes($HOME))
     foreach ($program in Get-ChildItem $folder -Filter *.exe) {
@@ -74,9 +75,7 @@ if (-not (Test-Path $data)) {
     $last = Get-ChildItem $dist -Directory | ForEach-Object { Join-Path $_.FullName 'spyglass-data' } |
         Where-Object { Test-Path $_ } | Get-Item | Sort-Object LastWriteTime | Select-Object -Last 1
     if ($last) {
-        Copy-Item $last.FullName $data -Recurse
-        # Only of use to the copy that is running.
-        Get-ChildItem $data -File | Where-Object Extension -in '.contact', '.lock' | Remove-Item -Confirm:$false
+        & scripts\copy-data.ps1 -From $last.FullName -To $data
         "Settings and history copied from $($last.FullName)"
     }
 }

@@ -13,12 +13,11 @@ pub struct Plain {
 }
 
 impl Plain {
-    /// `encoder` is made for the size of `Fit::of` the pictures.
-    pub fn new(pictures: Box<dyn Pictures>, encoder: Box<dyn Encoder>) -> Self {
-        let (width, height) = pictures.size();
+    /// `encoder` is made for the size of `fit`, and `fit` for the pictures.
+    pub fn new(pictures: Box<dyn Pictures>, fit: Fit, encoder: Box<dyn Encoder>) -> Self {
         Self {
             pictures,
-            fit: Fit::of(width, height),
+            fit,
             encoder,
             fitted: Vec::new(),
         }

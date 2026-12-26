@@ -6,15 +6,17 @@ pub enum Page {
     Capture,
     Keys,
     Saving,
+    Ai,
     Sharing,
 }
 
 impl Page {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::General,
         Self::Capture,
         Self::Keys,
         Self::Saving,
+        Self::Ai,
         Self::Sharing,
     ];
     pub fn label(self) -> &'static str {
@@ -23,6 +25,7 @@ impl Page {
             Self::Capture => "Capture",
             Self::Keys => "Keys",
             Self::Saving => "Saving",
+            Self::Ai => "Text and AI",
             Self::Sharing => "Sharing",
         }
     }
@@ -298,6 +301,69 @@ static CATALOGUE: &[SettingInfo] = &[
         ],
     ),
     advanced(
+        "video_ask_first",
+        Page::Capture,
+        "Ask before each video",
+        &[
+            "record",
+            "settings window",
+            "setup",
+            "dialog",
+            "choose",
+            "options",
+        ],
+    ),
+    advanced(
+        "video.webcam.on",
+        Page::Capture,
+        "Webcam in videos",
+        &[
+            "camera",
+            "face",
+            "picture in picture",
+            "corner",
+            "overlay",
+            "record",
+        ],
+    ),
+    advanced(
+        "video.quality",
+        Page::Capture,
+        "Video quality",
+        &[
+            "record",
+            "compression",
+            "file size",
+            "smaller",
+            "sharpness",
+            "bitrate",
+        ],
+    ),
+    advanced(
+        "video.frame_rate",
+        Page::Capture,
+        "Video frame rate",
+        &["fps", "smooth", "pictures a second", "record", "frames"],
+    ),
+    advanced(
+        "video.size",
+        Page::Capture,
+        "Largest video size",
+        &["resolution", "1080p", "720p", "scale", "smaller", "record"],
+    ),
+    advanced(
+        "video.cursor",
+        Page::Capture,
+        "Mouse pointer in videos",
+        &["cursor", "arrow", "record", "hide"],
+    ),
+    advanced(
+        "video_countdown",
+        Page::Capture,
+        "Countdown before a video",
+        &["timer", "wait", "delay", "seconds", "record"],
+    ),
+    advanced(
         "video_on_graphics_card",
         Page::Capture,
         "Use the graphics card for videos",
@@ -432,6 +498,250 @@ static CATALOGUE: &[SettingInfo] = &[
             "index",
         ],
     ),
+    advanced(
+        "ai.speech_model",
+        Page::Ai,
+        "Model for transcripts",
+        &[
+            "parakeet",
+            "whisper",
+            "speech",
+            "transcribe",
+            "voice",
+            "dictation",
+        ],
+    ),
+    advanced(
+        "ai.language",
+        Page::Ai,
+        "Language of recordings",
+        &[
+            "dutch", "german", "french", "spanish", "italian", "english", "whisper",
+        ],
+    ),
+    advanced(
+        "ai.transcribe_audio",
+        Page::Ai,
+        "Write a transcript of audio recordings",
+        &[
+            "transcribe",
+            "speech",
+            "subtitles",
+            "meeting",
+            "notes",
+            "minutes",
+        ],
+    ),
+    advanced(
+        "ai.transcribe_video",
+        Page::Ai,
+        "Write a transcript of videos",
+        &["transcribe", "speech", "subtitles", "captions", "notes"],
+    ),
+    advanced(
+        "ai.name_recordings",
+        Page::Ai,
+        "Name recordings after what was said",
+        &["rename", "title", "automatic", "transcribe", "file name"],
+    ),
+    advanced(
+        "ai.transcript_folder",
+        Page::Ai,
+        "Also save transcripts somewhere else",
+        &["export", "directory", "elsewhere", "subtitles", "copy"],
+    ),
+    advanced(
+        "ai.text_level",
+        Page::Ai,
+        "How carefully text is read",
+        &[
+            "ocr",
+            "recognise",
+            "recognize",
+            "table",
+            "headings",
+            "careful",
+            "quick",
+        ],
+    ),
+    advanced(
+        "ai.format",
+        Page::Ai,
+        "Format of files with text",
+        &["markdown", "json", "xml", "md", "export", "ocr"],
+    ),
+    advanced(
+        "ai.new_pictures",
+        Page::Ai,
+        "Read new captures by themselves",
+        &["ocr", "automatic", "describe", "tags", "screenshot"],
+    ),
+    advanced(
+        "ai.describe_in",
+        Page::Ai,
+        "Language of descriptions and tags",
+        &["translate", "dutch", "english", "describe", "category"],
+    ),
+    advanced(
+        "ai.categories",
+        Page::Ai,
+        "Categories to choose from",
+        &["sort", "group", "kind", "tags", "invoice"],
+    ),
+    advanced(
+        "ai.speed_asked",
+        Page::Ai,
+        "Speed of work that I ask for",
+        &[
+            "cpu",
+            "processor",
+            "priority",
+            "fast",
+            "performance",
+            "background",
+        ],
+    ),
+    advanced(
+        "ai.speed_automatic",
+        Page::Ai,
+        "Speed of work in the background",
+        &[
+            "cpu",
+            "processor",
+            "priority",
+            "quiet",
+            "slow",
+            "performance",
+        ],
+    ),
+    advanced(
+        "ai.keep_loaded_minutes",
+        Page::Ai,
+        "Keep a model ready after use",
+        &["memory", "ram", "unload", "minutes", "faster"],
+    ),
+    advanced(
+        "ai.pause_on_battery",
+        Page::Ai,
+        "Wait while on battery",
+        &["power", "laptop", "pause", "energy", "background"],
+    ),
+    advanced(
+        "ai.pause_while_recording",
+        Page::Ai,
+        "Wait while a video is recorded",
+        &["pause", "smooth", "record", "background"],
+    ),
+    advanced(
+        "ai.use_graphics_card",
+        Page::Ai,
+        "Use the graphics card for AI",
+        &["gpu", "vulkan", "hardware", "acceleration", "driver"],
+    ),
+    advanced(
+        "ai.explorer_menu",
+        Page::Ai,
+        "Spyglass in the right-click menu of Explorer",
+        &[
+            "context menu",
+            "shell",
+            "files",
+            "pdf",
+            "windows",
+            "right click",
+        ],
+    ),
+    advanced(
+        "ai.watched",
+        Page::Ai,
+        "Convert new files by the rules of their folder",
+        &[
+            "watch",
+            "automatic",
+            "convert",
+            "recipe",
+            "train",
+            "invoice",
+            "hot folder",
+        ],
+    ),
+    advanced(
+        "ai.online.service",
+        Page::Ai,
+        "Online service",
+        &[
+            "chatgpt",
+            "claude",
+            "openai",
+            "anthropic",
+            "subscription",
+            "cloud",
+            "internet",
+            "api key",
+        ],
+    ),
+    advanced(
+        "ai.online.model",
+        Page::Ai,
+        "Model of the online service",
+        &["gpt", "opus", "sonnet", "haiku", "chatgpt", "claude"],
+    ),
+    advanced(
+        "ai.online.first",
+        Page::Ai,
+        "Read and describe online",
+        &["chatgpt", "claude", "cloud", "instead", "internet"],
+    ),
+    advanced(
+        "ai.online.automatic",
+        Page::Ai,
+        "Also send files from folders and new captures",
+        &["chatgpt", "claude", "cloud", "watch", "internet"],
+    ),
+    advanced(
+        "ai.agents.on",
+        Page::Ai,
+        "Let AI assistants use Spyglass",
+        &[
+            "mcp",
+            "claude",
+            "codex",
+            "agent",
+            "chatgpt",
+            "copilot",
+            "automation",
+        ],
+    ),
+    advanced(
+        "ai.agents.look",
+        Page::Ai,
+        "Assistants may look at captures and text",
+        &["mcp", "agent", "search", "read", "permission"],
+    ),
+    advanced(
+        "ai.agents.work",
+        Page::Ai,
+        "Assistants may read and transcribe files",
+        &["mcp", "agent", "ocr", "permission"],
+    ),
+    advanced(
+        "ai.agents.capture",
+        Page::Ai,
+        "Assistants may capture and record",
+        &["mcp", "agent", "screenshot", "permission"],
+    ),
+    advanced(
+        "ai.agents.change",
+        Page::Ai,
+        "Assistants may change and delete",
+        &["mcp", "agent", "tags", "rename", "permission"],
+    ),
+    advanced(
+        "ai.agents.folders",
+        Page::Ai,
+        "Other files that assistants may read",
+        &["mcp", "agent", "files", "directory", "permission"],
+    ),
 ];
 
 pub fn catalogue() -> &'static [SettingInfo] {
@@ -501,6 +811,10 @@ mod tests {
         stored.remove("version");
         // An answer, not a choice to change later.
         stored.remove("audio.consent_read");
+        // Chosen in the window before a video, which knows the cameras and shows the picture.
+        for id in ["camera", "corner", "size"] {
+            stored.remove(&format!("video.webcam.{id}"));
+        }
         let listed: BTreeSet<_> = CATALOGUE.iter().map(|i| i.id.to_owned()).collect();
         assert_eq!(listed, stored);
         assert_eq!(listed.len(), CATALOGUE.len());

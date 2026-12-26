@@ -2,12 +2,14 @@
 //! the screen is read.
 use super::*;
 use crate::recorder::Patience;
-use spyglass_core::{inbox::Inbox, paths::Paths, paths::Places, settings::Settings, Rect};
+use spyglass_core::{
+    inbox::Inbox, paths::Paths, paths::Places, settings::Settings, video::VideoQuality, Rect,
+};
 use spyglass_ui_model::{
     backend::Wake,
     commands::CommandId,
     fakes,
-    flow::{panel_state::Content, Phase},
+    flow::{panel_state::Content, Phase, SetupAction},
     selection::{Choice, Mode, Source},
 };
 use std::{path::Path, sync::Arc};
@@ -20,6 +22,7 @@ fn session(folder: &Path, script: &str) -> Session {
     let paths = Paths::choose(&places).unwrap();
     let settings = Settings {
         capture_folder: Some(folder.join("videos")),
+        video_ask_first: false,
         ..Settings::default()
     };
     settings.save(&paths.settings_file()).unwrap();
@@ -182,4 +185,85 @@ fn a_recorder_that_fails_during_the_countdown_ends_it() {
     until_idle(&mut s);
     assert_eq!(title(&s), "The video could not be recorded");
     assert!(s.recorder.is_none() && s.flow.panel_visible);
+}
+
+/// With the window before a video.
+fn asking(folder: &Path, script: &str) -> Session {
+    let mut s = session(folder, script);
+    let file = s.paths.settings_file();
+    let mut settings = Settings::load(&file).unwrap();
+    settings.video_ask_first = true;
+    settings.save(&file).unwrap();
+    s.reload_settings();
+    count_down(&mut s);
+    assert!(s.flow.video_setup().is_some() && s.recorder.is_none());
+    s
+}
+
+/// Waits for the answer about the webcams.
+fn webcams(s: &mut Session) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while s.flow.video_setup().unwrap().cameras.is_none() {
+        assert!(Instant::now() < end, "no answer");
+        s.news();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_choices_are_kept_on_what_the_studio_saved_meanwhile() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut s = asking(folder.path(), "exit /b 0");
+    webcams(&mut s);
+    // A script of its own, so only the recording writes what it hears.
+    let program = folder.path().join("listens.cmd");
+    std::fs::write(&program, format!("@echo off\r\n{LISTENS}\r\n")).unwrap();
+    s.use_recorder(Some(program));
+    let file = s.paths.settings_file();
+    let mut studio = Settings::load(&file).unwrap();
+    studio.show_panel = false;
+    studio.save(&file).unwrap();
+
+    s.handle(Event::Setup(SetupAction::Quality(VideoQuality::High)));
+    s.handle(Event::Setup(SetupAction::Countdown(0)));
+    s.handle(Event::Setup(SetupAction::AskFirst));
+    s.handle(Event::Setup(SetupAction::Record));
+    let kept = Settings::load(&file).unwrap();
+    assert!(!kept.show_panel && !kept.video_ask_first);
+    assert_eq!(
+        (kept.video.quality, kept.video_countdown),
+        (VideoQuality::High, 0)
+    );
+    assert!(s.flow.recording().is_some(), "no countdown");
+    s.recorder = None;
+    let text = heard(folder.path());
+    assert!(text.contains("\"quality\":\"high\""), "{text}");
+    assert!(text.contains("\"go\""), "{text}");
+}
+
+#[test]
+fn cancel_keeps_the_settings_and_starts_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut s = asking(folder.path(), "exit /b 3");
+    let file = s.paths.settings_file();
+    let before = std::fs::read(&file).unwrap();
+    s.handle(Event::Setup(SetupAction::Quality(VideoQuality::Small)));
+    s.run(CommandId::CaptureVideo);
+    assert!(s.flow.is_idle() && s.recorder.is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+
+    let mut s = asking(folder.path(), "exit /b 3");
+    assert!(matches!(s.run(CommandId::Quit)[..], [Task::Quit]));
+}
+
+#[test]
+fn the_webcams_come_from_the_recorder_and_a_silent_end_means_none() {
+    let answer = r#"echo {"cameras":{"found":[{"id":"a","name":"Front"}]}}"#;
+    for (script, count) in [(answer, 1), ("exit /b 3", 0)] {
+        let folder = tempfile::tempdir().unwrap();
+        let mut s = asking(folder.path(), script);
+        webcams(&mut s);
+        let setup = s.flow.video_setup().unwrap();
+        assert_eq!(setup.cameras.as_ref().unwrap().len(), count);
+    }
 }

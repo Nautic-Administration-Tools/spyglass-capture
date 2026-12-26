@@ -1,6 +1,28 @@
 //! What happens to a file after its recording.
-use spyglass_core::mp4;
-use std::{fs, path::Path, thread};
+use spyglass_core::{audio::AudioSource, mp4, recording::Transcript};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    thread,
+};
+
+/// Queues the transcript and starts the worker. The recording is saved whatever happens here.
+pub(super) fn ask_for(
+    transcript: &Transcript,
+    file: &Path,
+    sources: Vec<(PathBuf, AudioSource)>,
+    time_ms: i64,
+    application: &str,
+) {
+    match transcript.queue(file, sources, time_ms, application) {
+        Ok(_) => {
+            if let Err(e) = spyglass_platform::work::start_ai_work() {
+                eprintln!("The transcript waits, the worker did not start: {e}");
+            }
+        }
+        Err(e) => eprintln!("The transcript could not be asked for: {e}"),
+    }
+}
 
 pub(crate) fn discard_if_empty(path: &Path) {
     if fs::metadata(path).is_ok_and(|m| m.len() == 0) {

@@ -1,6 +1,7 @@
 //! Windows without a screen, on temporary folders and with stand-ins for the system. All content
 //! is fictional.
 use crate::{
+    ai::system::fake::FakeAi,
     demo::raster::Raster,
     desktop::{Desktop, Filter},
     page::{Page, Wish},
@@ -112,6 +113,7 @@ pub struct World {
     pub keys: Arc<net::Store>,
     pub asked: Arc<Mutex<Vec<Question>>>,
     pub sounds: Arc<crate::demo::sounds::FakeSounds>,
+    pub ai: Arc<FakeAi>,
 }
 
 pub fn paths(folder: &Path) -> Paths {
@@ -168,6 +170,8 @@ impl World {
         let sounds = Arc::new(crate::demo::sounds::FakeSounds::default());
         services.sounds = sounds.clone();
         services.now_ms = || NOW;
+        let ai = Arc::new(FakeAi::default());
+        services.ai = ai.clone();
         services.http = net::quick();
         services.load_tools(false);
         Self {
@@ -178,6 +182,7 @@ impl World {
             keys,
             asked,
             sounds,
+            ai,
         }
     }
 

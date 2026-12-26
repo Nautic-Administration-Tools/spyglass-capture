@@ -181,23 +181,138 @@ fn a_copied_picture_can_be_pasted_as_a_new_capture() {
     assert!(stage.has("Pasted picture.png"));
 }
 
-#[test]
-fn a_video_opens_in_its_own_program() {
-    let (world, newer, _) = filled();
-    let video = world.folder.path().join("captures").join("Tour.mp4");
+/// A video and a sound recording, both older than the two pictures.
+fn recordings(world: &World) -> (PathBuf, PathBuf) {
+    let folder = world.folder.path().join("captures");
+    let (video, audio) = (folder.join("Tour.mp4"), folder.join("Call.m4a"));
     std::fs::write(&video, "no real video").unwrap();
-    add(&world, &video, "Harbour tour", 1, Kind::Video);
-    let mut stage = world.open(Workspace::edit(newer));
-    ready(&mut stage);
-    stage.wait_for("Recent video: Harbour tour");
+    std::fs::write(&audio, "no real sound").unwrap();
+    add(world, &video, "Harbour tour", 30, Kind::Video);
+    add(world, &audio, "Weekly call", 40, Kind::Audio);
+    (video, audio)
+}
+
+fn recording(stage: &mut Stage, what: &str, name: &str) {
+    let spoken = format!("Recent {what}: {name},");
+    stage.wait_for(&spoken);
     stage.settle();
-    let node = stage.h.query_all_by_label_contains("Recent video").next();
-    node.unwrap().click();
-    stage.until("opened", |_| {
+    let node = stage.h.query_all_by_label_contains(&spoken).next().unwrap();
+    node.click();
+    stage.until("shown", |s| s.has("Show in folder"));
+}
+
+#[test]
+fn a_video_or_recording_takes_the_place_of_the_picture_and_edits_are_saved_first() {
+    let (world, newer, _) = filled();
+    let (video, _) = recordings(&world);
+    let mut stage = world.open(Workspace::edit(newer.clone()));
+    ready(&mut stage);
+    draw_box(&mut stage);
+    recording(&mut stage, "video", "Harbour tour");
+    assert_eq!(saved(&world, &newer), (1, false));
+    assert!(!stage.has("Copy the picture") && !stage.has("Tide table.png"));
+    assert!(stage.has("Play") && stage.has("Copy file") && stage.has("Video  ·"));
+    assert!(stage.has("History") && stage.has("Open file") && stage.has("New capture"));
+    assert!(
+        world.desktop.opened.lock().unwrap().is_empty(),
+        "only Play opens it"
+    );
+    assert_eq!(
+        stage.h.state().page.title(),
+        "Harbour tour - Spyglass Capture"
+    );
+    stage.click("Play");
+    stage.until("the player", |_| {
         !world.desktop.opened.lock().unwrap().is_empty()
     });
     assert_eq!(*world.desktop.opened.lock().unwrap(), [video]);
-    assert!(stage.has("Tide table.png"), "no editor for it");
+
+    // Straight on to the next one, by the keyboard. The shown one is where Tab arrives.
+    tile_focus(&mut stage, "Harbour tour");
+    stage.key(Modifiers::NONE, Key::ArrowRight);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.until("the recording", |s| s.has("Audio recording  \u{b7}"));
+    assert_eq!(
+        stage.h.state().page.title(),
+        "Weekly call - Spyglass Capture"
+    );
+}
+
+#[test]
+fn a_recording_gives_way_to_a_picture_again() {
+    let (world, newer, _) = filled();
+    let (_, audio) = recordings(&world);
+    let mut stage = world.open(Workspace::edit(newer));
+    ready(&mut stage);
+    recording(&mut stage, "audio recording", "Weekly call");
+    stage.click("Copy file");
+    stage.wait_for("The file is copied.");
+    let copied = world.clipboard.text.lock().unwrap().clone();
+    assert_eq!(copied, Some(audio.display().to_string()));
+    tile(&mut stage, "Harbour chart");
+    ready(&mut stage);
+    assert!(stage.has("Harbour chart.png") && !stage.has("Show in folder"));
+}
+
+#[test]
+fn the_filter_of_the_strip_finds_rare_kinds_and_keeps_what_is_open() {
+    let (world, newer, _) = filled();
+    // More than one part of newer pictures lies before the recording.
+    let audio = world.folder.path().join("captures").join("Call.m4a");
+    std::fs::write(&audio, "no real sound").unwrap();
+    for i in 0..150 {
+        add(&world, &newer, &format!("Number {i}"), i + 30, Kind::Image);
+    }
+    add(&world, &audio, "Weekly call", 10_000, Kind::Audio);
+    let mut stage = world.open(Workspace::edit(newer));
+    ready(&mut stage);
+    stage.click("Show: Audio");
+    stage.wait_for("Recent audio recording: Weekly call");
+    assert!(!stage.has("Recent capture: ") && stage.has("Tide table.png"));
+    stage.click("Show: Videos");
+    stage.wait_for("No videos yet. Choose All to see the rest.");
+    assert!(stage.has("Tide table.png") && stage.has("Recent captures"));
+    stage.click("Show: All");
+    stage.until("marked again", |s| is_current(s, "Tide table"));
+}
+
+#[test]
+fn search_in_the_editor_finds_names_tags_and_text_and_enter_opens_the_first() {
+    use crate::ai::samples::*;
+    let (world, newer, _) = filled();
+    read(&world, &newer, |r| {
+        r.found.tags = vec!["flood".into()];
+        r.corrected = None;
+    });
+    let mut stage = world.open(Workspace::edit(newer));
+    ready(&mut stage);
+    let shown = |s: &Stage, name: &str| s.has(&format!("Recent capture: {name},"));
+    stage.until("both", |s| {
+        shown(s, "Tide table") && shown(s, "Harbour chart")
+    });
+    // Ctrl+F also brings back the strip.
+    stage.click("Hide recent captures");
+    stage.key(Modifiers::COMMAND, Key::F);
+    stage.steps(3);
+    stage.type_in("Search captures", "flood");
+    stage.until("the tag", |s| {
+        shown(s, "Tide table") && !shown(s, "Harbour chart")
+    });
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.until("all again", |s| shown(s, "Harbour chart"));
+    stage.type_in("Search captures", "zebra");
+    stage.wait_for("Nothing found. Try fewer or shorter words.");
+    assert!(stage.has("Copy the picture"), "the open capture stays");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.type_in("Search captures", "harbour ch");
+    stage.until("one", |s| {
+        shown(s, "Harbour chart") && !shown(s, "Tide table")
+    });
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.until("it is open", |s| is_current(s, "Harbour chart"));
+    // Letters in the field are no tools of the editor.
+    ready(&mut stage);
+    assert!(stage.has("Nothing selected"));
 }
 
 #[test]
@@ -227,7 +342,7 @@ fn an_older_capture_is_in_view_and_the_strip_goes_on_to_the_end() {
 }
 
 fn tile_focus(stage: &mut Stage, name: &str) {
-    let spoken = format!("Recent capture: {name},");
+    let spoken = format!("{name}, ");
     stage.wait_for(&spoken);
     stage
         .h
@@ -316,6 +431,7 @@ fn history_is_a_window_of_its_own() {
     let (world, newer, _) = filled();
     let mut stage = world.open(Workspace::edit(newer));
     ready(&mut stage);
+    stage.click("Settings");
     stage.click("History");
     let wishes = stage.wishes();
     assert!(wishes
@@ -362,6 +478,27 @@ fn pictures_of_the_editor_window() {
         let video = world.folder.path().join("captures").join("Tour.mp4");
         std::fs::write(&video, "x").unwrap();
         add(&world, &video, "Harbour tour", 30, Kind::Video);
+        let mut stage = world.open_as(Workspace::empty(), view);
+        stage.wait_for("Or choose one below");
+        // A very low window has no strip.
+        stage.settle();
+        if stage.has("Recent video: Harbour tour") {
+            recording(&mut stage, "video", "Harbour tour");
+            stage.settle();
+            stage.shot(&format!("new-editor-video-{end}"));
+        }
+        if stage.has("Search captures") {
+            stage.type_in("Search captures", "harbour");
+            stage.settle();
+            stage.settle();
+            stage.shot(&format!("new-search-{end}"));
+            stage.key(Modifiers::NONE, Key::Escape);
+        }
+        if stage.has("Show: Audio") {
+            stage.click("Show: Audio");
+            stage.settle();
+            stage.shot(&format!("new-filter-nothing-{end}"));
+        }
         let file = first.unwrap();
         let mut stage = world.open_as(Workspace::empty(), view);
         stage.wait_for("Or choose one below");
@@ -393,4 +530,92 @@ fn pictures_of_the_editor_window() {
         stage.settle();
         stage.shot(&format!("new-history-window-{end}"));
     }
+}
+
+#[test]
+fn text_and_tags_stand_beside_the_picture_and_a_line_shows_the_work() {
+    use crate::ai::samples::*;
+    let (world, newer, older) = filled();
+    read(&world, &newer, |_| {});
+    queue(&world)
+        .add(job(&older, spyglass_core::ai::Want::Describe))
+        .unwrap();
+    let file = newer.clone();
+    let page = move || Workspace::edit(file.clone());
+    let mut stage = world.open(page());
+    ready(&mut stage);
+    stage.wait_for("Open background work");
+    stage.click("Text and tags");
+    stage.wait_for("Looks right");
+    pictures(&world, "editor-text", &page, |s| {
+        ready(s);
+        s.click("Text and tags");
+        s.wait_for("Looks right");
+    });
+    stage.click("Open background work");
+    assert!(stage
+        .wishes()
+        .iter()
+        .any(|w| matches!(w, Wish::Open(View::Work))));
+    stage.click("Hide text and tags");
+    stage.until("closed", |s| !s.has("Looks right"));
+}
+
+#[test]
+fn text_and_tags_take_the_place_of_the_properties_until_something_is_drawn() {
+    use crate::ai::samples::*;
+    let (world, newer, _) = filled();
+    read(&world, &newer, |_| {});
+    let mut stage = world.open(Workspace::edit(newer.clone()));
+    ready(&mut stage);
+    assert!(stage.has("Nothing selected"));
+    stage.click("Text and tags");
+    stage.wait_for("Looks right");
+    stage.settle();
+    assert!(!stage.has("Nothing selected"));
+    // The two are tabs of one side bar.
+    stage.click("Properties");
+    stage.wait_for("Nothing selected");
+    assert!(!stage.has("Looks right"));
+    stage.click("Text and tags");
+    stage.wait_for("Looks right");
+    stage.settle();
+    // Every button of the tool row is left of the panel.
+    let left = stage.h.get_by_label("Hide text and tags").rect().left() - 200.0;
+    for name in ["History", "More shapes", "Undo", "Redo"] {
+        use egui_kittest::kittest::NodeT;
+        let mut all = stage.h.query_all_by_label(name);
+        let button = all.find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button);
+        let rect = button.unwrap().rect();
+        assert!(rect.right() < left, "{name} {rect:?} {left}");
+    }
+    stage.type_in("Title", " of Friday");
+    stage.click("Arrow");
+    stage.until("the properties", |s| !s.has("Looks right"));
+    assert!(stage.has("Settings: arrow"));
+    let title = |world: &World| store(world).of(&newer).unwrap().shown().title.clone();
+    assert!(title(&world).ends_with("of Friday"));
+
+    // A shape brings them back as well.
+    draw_box(&mut stage);
+    stage.key(Modifiers::NONE, Key::V);
+    stage.click("Text and tags");
+    stage.wait_for("Looks right");
+    stage.settle();
+    draw_box(&mut stage);
+    stage.until("the shape", |s| !s.has("Looks right"));
+
+    // In a small window the panel stands in the place of the picture, and what was drawn is safe.
+    let view = views()[3].0;
+    let mut stage = world.open_as(Workspace::edit(newer.clone()), view);
+    ready(&mut stage);
+    let before = saved(&world, &newer).0;
+    stage.key(Modifiers::NONE, Key::B);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.click("Text and tags");
+    stage.wait_for("Looks right");
+    assert!(!stage.has("Copy the picture"));
+    stage.until("saved", |_| saved(&world, &newer).0 == before + 1);
+    stage.click("Hide text and tags");
+    ready(&mut stage);
 }

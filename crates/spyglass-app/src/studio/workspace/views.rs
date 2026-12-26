@@ -1,6 +1,7 @@
 //! How the parts of the editor window are arranged.
-use super::{Workspace, CAPTURE, LOW, OPEN};
+use super::{Workspace, CAPTURE, LOW, OPEN, TEXT};
 use crate::{
+    edit::EditPage,
     home::Resident,
     page::{Page, Wish},
     services::Services,
@@ -10,7 +11,7 @@ use crate::{
     },
 };
 use eframe::egui::{self, CentralPanel, Panel, Ui};
-use spyglass_editor::{host_row, HostButton};
+use spyglass_editor::{host_row, is_narrow, HostButton};
 use spyglass_ui_model::icons::Icon;
 use std::sync::Arc;
 
@@ -45,7 +46,24 @@ impl Workspace {
                 },
             )
         };
-        vec![history, open, capture]
+        let settings = button(
+            Icon::OpenSettings,
+            "Settings",
+            "Keys, folders, text and AI.",
+        );
+        let mut buttons = vec![history, open, capture, settings];
+        // With room for a side bar it is a tab there.
+        if self.current.as_ref().is_some_and(|c| c.is_open()) && self.side.narrow {
+            buttons.push(HostButton {
+                selected: self.side.text_open,
+                ..button(
+                    Icon::CaptureText,
+                    "Text and tags",
+                    "Read the words in this picture, describe it and give it tags.",
+                )
+            });
+        }
+        buttons
     }
 
     /// Draws the window. Gives what the capture asks for.
@@ -61,6 +79,8 @@ impl Workspace {
             let margin = egui::Margin::symmetric(x, y);
             egui::Frame::new().fill(color(fill)).inner_margin(margin)
         };
+        self.side.narrow = is_narrow(&ctx);
+        self.work_line(ui, services, wishes);
         // The editor draws these buttons in its own tool row.
         if !self.current.as_ref().is_some_and(|c| c.is_open()) {
             let buttons = self.buttons();
@@ -87,7 +107,14 @@ impl Workspace {
         let nothing = self.current.is_none() && self.history.is_without_captures();
         if ui.available_height() >= LOW && !nothing {
             let mut picked = None;
-            let current = self.current.as_ref().map(|c| c.file().to_path_buf());
+            let current = match &self.current {
+                Some(current) => Some(current.file().to_path_buf()),
+                None => self
+                    .recording
+                    .as_ref()
+                    .map(|r| r.entry.path.clone())
+                    .or_else(|| self.side.document.as_ref().map(|d| d.path.clone())),
+            };
             Panel::bottom("recent captures")
                 .frame(frame(p.window, 8, 4))
                 .show(ui, |ui| {
@@ -105,30 +132,49 @@ impl Workspace {
             }
         }
         match &mut self.recording {
-            Some(card) => {
-                card.hear(self.history.message(&ctx));
-                if !card.show(&ctx, services, &mut self.history) {
-                    self.recording = None;
-                }
-            }
+            Some(recording) => recording.hear(self.history.message(&ctx)),
             None => {
                 if let Some(text) = self.history.message(&ctx) {
                     self.say(text);
                 }
             }
         }
+        // The question about edits that are not saved is in the editor, and must be seen.
+        if self.current.as_ref().is_some_and(EditPage::is_stuck) {
+            self.side.text_open = false;
+        }
+        let covered = self.text_side(ui, services);
+        let beside = self.side.text_open;
         let buttons = self.buttons();
-        let held = self.history.is_asking() || self.recording.is_some();
+        let held = self.history.is_asking() || self.side.is_asking();
         let asked = match &mut self.current {
+            // "Text and tags" fills the window. What was being drawn is handed over first.
+            Some(current) if covered => {
+                current.pause(services);
+                current.tick(&ctx, services)
+            }
             Some(current) => {
                 current.set_lead(buttons);
                 current.hold(held);
-                current.show(ui, services)
+                current.set_beside(beside);
+                current.set_tab((!self.side.narrow).then_some((TEXT, "Text and tags")));
+                let asked = current.show(ui, services);
+                if current.take_wants_properties() && beside {
+                    self.side.text_open = false;
+                    ctx.request_repaint();
+                }
+                asked
             }
             None => {
                 CentralPanel::default()
                     .frame(frame(p.base, 12, 8))
-                    .show(ui, |ui| self.empty_canvas(ui, services, wishes));
+                    .show(ui, |ui| match &mut self.recording {
+                        Some(recording) => recording.show(ui, services, &mut self.history),
+                        None if self.side.document.is_some() => {
+                            self.document(ui, services, &ctx);
+                        }
+                        None => self.empty_canvas(ui, services, wishes),
+                    });
                 Vec::new()
             }
         };

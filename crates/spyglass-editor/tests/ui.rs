@@ -310,6 +310,7 @@ fn the_main_actions_have_the_order_of_the_panel() {
     let names = [
         "Copy the picture",
         "Save as a new file",
+        "Overwrite the capture",
         "Share",
         "Pin on top",
     ];
@@ -432,6 +433,7 @@ fn every_control_has_a_name_and_the_keyboard_reaches_it() {
         "Zoom in",
         "Fit in the window",
         "Save as a new file",
+        "Overwrite the capture",
         "Share",
         "Pin on top",
         "Copy the picture",
@@ -518,6 +520,7 @@ fn the_host_decides_what_is_offered_and_reports_problems() {
     let mut s = open();
     s.h.state_mut().editor.set_offers(Offers {
         save_as: true,
+        overwrite: false,
         share: false,
         pin: false,
     });
@@ -526,7 +529,9 @@ fn the_host_decides_what_is_offered_and_reports_problems() {
         .editor
         .set_save_state(SaveState::Failed(why.into()));
     s.steps(3);
-    assert!(!s.has("Share") && !s.has("Pin on top") && s.has(why));
+    assert!(
+        !s.has("Share") && !s.has("Overwrite the capture") && !s.has("Pin on top") && s.has(why)
+    );
     s.h.state_mut().editor.set_save_state(SaveState::Unchanged);
     s.h.state_mut().editor.notify("Copied");
     s.steps(3);
@@ -565,4 +570,68 @@ fn an_earlier_document_opens_as_it_was() {
     s.click_at(350.0, 240.0);
     assert!(s.has("Solid"), "the click selected it");
     assert!(s.take_actions().is_empty());
+}
+
+fn host_button(label: &'static str) -> spyglass_editor::HostButton {
+    spyglass_editor::HostButton {
+        icon: spyglass_ui_model::icons::Icon::Folder,
+        label,
+        tip: "",
+        selected: false,
+        enabled: true,
+    }
+}
+
+#[test]
+fn a_panel_of_the_host_takes_the_place_of_the_properties_until_something_is_chosen() {
+    let mut s = open();
+    assert!(s.has("Effects") || s.has("Nothing selected"));
+    assert!(!s.h.state_mut().editor.take_wants_properties());
+    s.h.state_mut().editor.set_beside(true);
+    s.steps(3);
+    assert!(!s.has("Nothing selected") && s.has("Properties"));
+    assert!(!s.h.state_mut().editor.take_wants_properties());
+
+    s.click("Arrow");
+    assert!(s.h.state_mut().editor.take_wants_properties(), "a tool");
+    assert!(!s.h.state_mut().editor.take_wants_properties(), "only once");
+    s.click("Arrow");
+    assert!(s.h.state_mut().editor.take_wants_properties(), "once more");
+    s.drag((300.0, 400.0), (420.0, 250.0));
+    s.click("Select");
+    s.click_at(800.0, 800.0);
+    s.h.state_mut().editor.take_wants_properties();
+    s.click_at(360.0, 325.0);
+    assert!(s.h.state_mut().editor.take_wants_properties(), "a shape");
+    s.click("Properties");
+    assert!(s.h.state_mut().editor.take_wants_properties(), "by name");
+}
+
+#[test]
+fn the_buttons_of_a_host_wrap_beside_a_panel() {
+    for width in [420.0, 560.0, 700.0, 780.0] {
+        let mut s = Setup {
+            size: Vec2::new(width, 680.0),
+            ..Setup::default()
+        }
+        .open();
+        let lead = ["History", "Open file", "New capture", "Text and tags"].map(host_button);
+        s.h.state_mut().editor.set_lead(lead.to_vec());
+        s.h.state_mut().editor.set_beside(true);
+        s.steps(4);
+        for name in [
+            "History",
+            "Text and tags",
+            "More shapes",
+            "Undo",
+            "Redo",
+            "Properties",
+        ] {
+            let rect = s.h.get_by_label(name).rect();
+            assert!(
+                rect.left() >= 0.0 && rect.right() <= width,
+                "{name} at {width}: {rect:?}"
+            );
+        }
+    }
 }

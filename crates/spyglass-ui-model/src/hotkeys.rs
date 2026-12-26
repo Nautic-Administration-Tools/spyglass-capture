@@ -94,6 +94,89 @@ pub fn problem_text(binding: &Binding, snipping_tool_has_key: bool) -> (String, 
     (format!("The {key} key does not work yet"), body)
 }
 
+/// What a combination already does outside Spyglass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemUse {
+    /// Windows itself does it. Otherwise it is the habit of most programs.
+    pub windows: bool,
+    /// Ends the sentence "... uses these keys to".
+    pub to: &'static str,
+}
+
+/// Keys with their modifiers in the order Ctrl, Alt, Shift, Win.
+const WINDOWS_KEYS: [(&str, &str); 17] = [
+    (
+        "Win+Shift+S",
+        "take a picture of the screen with Snipping Tool",
+    ),
+    ("Win+PrintScreen", "save a picture of the screen"),
+    ("Alt+Win+R", "record the screen with Game Bar"),
+    ("Win+G", "open Game Bar"),
+    ("Win+L", "lock the computer"),
+    ("Win+D", "show the desktop"),
+    ("Win+E", "open File Explorer"),
+    ("Win+R", "open Run"),
+    ("Win+V", "show the clipboard history"),
+    ("Alt+Tab", "switch between windows"),
+    ("Ctrl+Alt+Tab", "switch between windows"),
+    ("Alt+F4", "close a window"),
+    ("Alt+Space", "open the menu of a window"),
+    ("Alt+Escape", "go to the next window"),
+    ("Ctrl+Escape", "open Start"),
+    ("Ctrl+Shift+Escape", "open Task Manager"),
+    ("Ctrl+Alt+Delete", "open the security screen"),
+];
+
+const PROGRAM_KEYS: [(&str, &str); 22] = [
+    ("Ctrl+A", "select everything"),
+    ("Ctrl+C", "copy"),
+    ("Ctrl+F", "search"),
+    ("Ctrl+N", "start something new"),
+    ("Ctrl+O", "open a file"),
+    ("Ctrl+P", "print"),
+    ("Ctrl+R", "reload"),
+    ("Ctrl+S", "save"),
+    ("Ctrl+T", "open a new tab"),
+    ("Ctrl+V", "paste"),
+    ("Ctrl+W", "close a tab"),
+    ("Ctrl+X", "cut"),
+    ("Ctrl+Y", "redo"),
+    ("Ctrl+Z", "undo"),
+    ("Ctrl+Tab", "go to the next tab"),
+    ("Ctrl+Shift+T", "reopen a closed tab"),
+    ("Ctrl+Shift+V", "paste without formatting"),
+    ("Alt+Left", "go back"),
+    ("F1", "show help"),
+    ("F2", "rename"),
+    ("F5", "reload"),
+    ("F11", "fill the screen"),
+];
+
+/// Looks up a well-known shortcut. The order of the modifiers and the case do not matter.
+pub fn system_use(keys: &str) -> Option<SystemUse> {
+    let ordered = |keys: &str| {
+        let mut parts: Vec<String> = keys.split('+').map(str::to_ascii_lowercase).collect();
+        parts.sort();
+        parts
+    };
+    let wanted = ordered(keys);
+    let find = |list: &[(&str, &'static str)], windows| {
+        let found = list.iter().find(|(known, _)| ordered(known) == wanted);
+        found.map(|&(_, to)| SystemUse { windows, to })
+    };
+    find(&WINDOWS_KEYS, true).or_else(|| find(&PROGRAM_KEYS, false))
+}
+
+/// The warning about a key that is allowed, but that already does something.
+pub fn system_warning(keys: &str) -> Option<String> {
+    let used = system_use(keys)?;
+    let who = match used.windows {
+        true => "Windows uses",
+        false => "Most programs use",
+    };
+    Some(format!("{who} {} to {}.", key_text(keys), used.to))
+}
+
 #[derive(Default)]
 pub struct CaptureKeys {
     service: Option<Box<dyn Hotkeys>>,
@@ -393,6 +476,22 @@ mod tests {
             CaptureKeys::start(Some(start), Arc::new(|| {}), Available::ALL, &keys),
             press,
         )
+    }
+
+    #[test]
+    fn well_known_shortcuts_are_named() {
+        assert_eq!(
+            system_warning("Shift+Win+S").unwrap(),
+            "Windows uses Shift + Win + S to take a picture of the screen with Snipping Tool."
+        );
+        assert_eq!(
+            system_warning("Ctrl+W").unwrap(),
+            "Most programs use Ctrl + W to close a tab."
+        );
+        assert!(system_use("alt+f4").unwrap().windows);
+        for free in ["Ctrl+Shift+4", "PrintScreen", "Alt+PrintScreen", "F9"] {
+            assert_eq!(system_use(free), None, "{free}");
+        }
     }
 
     #[test]

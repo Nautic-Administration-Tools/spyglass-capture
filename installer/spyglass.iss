@@ -111,12 +111,37 @@ begin
   if Tasks <> '' then Result := Result + NewLine + NewLine + Tasks;
 end;
 
+{ The worker in the background has no window that Setup could close. It and its engines end
+  together; only the copy in this folder is meant. }
+procedure StopWork(Folder: String);
+var
+  Locator, Services, Found, Item: Variant;
+  Path: String;
+  I: Integer;
+begin
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\CIMV2');
+    Found := Services.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "spyglass-ai.exe"');
+    for I := 0 to Found.Count - 1 do begin
+      Item := Found.ItemIndex(I);
+      if not VarIsNull(Item.ExecutablePath) then begin
+        Path := Item.ExecutablePath;
+        if CompareText(Path, AddBackslash(Folder) + 'spyglass-ai.exe') = 0 then Item.Terminate;
+      end;
+    end;
+  except
+    Log('The work in the background could not be stopped: ' + GetExceptionMessage);
+  end;
+end;
+
 { A recording is saved first, so this can take a while. Setup then asks to close open windows. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if FileExists(ExpandConstant('{app}\spyglass.exe')) then
     Ask(ExpandConstant('{app}'), 'quit');
+  StopWork(ExpandConstant('{app}'));
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -145,8 +170,13 @@ end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
-  if Step = usUninstall then
+  if Step = usUninstall then begin
+    { Also takes the menu of the file manager away. }
     Ask(ExpandConstant('{app}'), 'remove');
+    StopWork(ExpandConstant('{app}'));
+    { Downloaded programs and models: gigabytes that can be downloaded again. }
+    DelTree(ExpandConstant('{localappdata}\{#Name}\ai\engines'), True, True, True);
+  end;
   if Step = usPostUninstall then
     SuppressibleMsgBox('{#Name} is removed. Your captures are still in the folder Spyglass in your pictures.' + #13#10#13#10 +
       'Your settings and history are still in this folder:' + #13#10 + ExpandConstant('{localappdata}\{#Name}') + #13#10#13#10 +

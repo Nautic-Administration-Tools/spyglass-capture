@@ -1,5 +1,8 @@
 //! One control for each setting.
-use super::keys::{self, Pressed, PRINT_SCREEN};
+use super::{
+    ai::{self, AiRows},
+    keys::{self, Pressed, PRINT_SCREEN},
+};
 use crate::{
     audio::picker::{summary, Picker},
     fields::{row, slider},
@@ -17,6 +20,7 @@ use spyglass_core::{
     naming::{self, NameContext, TOKENS},
     registry::Problem,
     settings::{catalogue, CaptureMode, ImageFormat, SettingInfo, Settings, Theme},
+    video::{VideoQuality, VideoSize, FRAME_RATES},
 };
 use spyglass_ui_model::{
     commands::key_text,
@@ -51,12 +55,17 @@ pub struct Rows {
     picker: Picker,
     /// That setting was drawn in this pass.
     drawn: bool,
+    pub ai: AiRows,
 }
 
 fn help(id: &str) -> &'static str {
     match id {
         "start_with_system" => "Spyglass then waits in the tray without opening a window.",
         "video_sounds" => "Mixed into each video you record.",
+        "video_ask_first" => "Shows sound, webcam and quality before the countdown.",
+        "video.webcam.on" => "Your webcam in a corner of the video. Off unless you turn it on.",
+        "video.size" => "Smaller areas are never made larger.",
+        "video_countdown" => "Seconds. 0 starts at once.",
         "audio.sources" => "Used by “Record audio” and by the key that starts at once.",
         "show_panel" => "With Copy, Edit, Save as, Share and Pin. You can keep typing.",
         "video_on_graphics_card" => {
@@ -148,12 +157,19 @@ impl Rows {
         s: &mut Settings,
         status: Option<&Status>,
     ) {
-        row(ui, item.label, help(item.id), |ui| {
+        let help = match item.id.starts_with("ai.") {
+            true => ai::help(item.id),
+            false => help(item.id),
+        };
+        row(ui, item.label, help, |ui| {
             if let Some(mode) = keys::mode(item.id) {
                 return self.key(ui, item.label, mode, s, status);
             }
             let name = item.label;
             let width = ui.available_width().min(320.0);
+            if item.id.starts_with("ai.") {
+                return self.ai.control(ui, services, item.id, name, s);
+            }
             match item.id {
                 "start_with_system" => {
                     switch(ui, &mut s.start_with_system, name);
@@ -177,6 +193,31 @@ impl Rows {
                 "video_on_graphics_card" => {
                     switch(ui, &mut s.video_on_graphics_card, name);
                 }
+                "video_ask_first" => drop(switch(ui, &mut s.video_ask_first, name)),
+                "video.webcam.on" => drop(switch(ui, &mut s.video.webcam.on, name)),
+                "video.cursor" => drop(switch(ui, &mut s.video.cursor, name)),
+                "video.quality" => {
+                    let options = [
+                        (VideoQuality::Small, "Small file"),
+                        (VideoQuality::Normal, "Normal"),
+                        (VideoQuality::High, "High"),
+                    ];
+                    choices(ui, name, &mut s.video.quality, &options);
+                }
+                "video.frame_rate" => {
+                    let options = FRAME_RATES.map(|rate| (rate, rate.to_string()));
+                    let options = options.each_ref().map(|(r, l)| (*r, l.as_str()));
+                    choices(ui, name, &mut s.video.frame_rate, &options);
+                }
+                "video.size" => {
+                    let options = [
+                        (VideoSize::Original, "Original"),
+                        (VideoSize::P1080, "1080p"),
+                        (VideoSize::P720, "720p"),
+                    ];
+                    choices(ui, name, &mut s.video.size, &options);
+                }
+                "video_countdown" => whole(ui, name, &mut s.video_countdown, 0, 10),
                 "advanced.searchable_text" => {
                     switch(ui, &mut s.advanced.searchable_text, name);
                 }
@@ -450,6 +491,8 @@ impl Rows {
                 ui,
                 &format!("{}. Choose another key.", why.trim_end_matches('.')),
             );
+        } else {
+            keys::warn(ui, key);
         }
     }
 }

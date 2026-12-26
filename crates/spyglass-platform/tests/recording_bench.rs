@@ -127,7 +127,7 @@ impl Way {
                 path,
                 size,
                 shown: size,
-                fps: 30,
+                rate: 30.into(),
                 sound: false,
             };
             let film = CardFilm::of_window(window.handle(), WIDTH, HEIGHT, shape)?;

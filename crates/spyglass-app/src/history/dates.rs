@@ -72,6 +72,30 @@ pub fn text(time_ms: i64, now_ms: i64, local_minutes: fn(i64) -> i32) -> String 
     }
 }
 
+/// The local day, as a number that grows by one at each midnight.
+pub fn day_of(time_ms: i64, local_minutes: fn(i64) -> i32) -> i64 {
+    day(time_ms + i64::from(local_minutes(time_ms)) * 60_000)
+}
+
+/// "Today", "Yesterday" or "3 June 2026".
+pub fn day_name(time_ms: i64, now_ms: i64, local_minutes: fn(i64) -> i32) -> String {
+    match day_of(now_ms, local_minutes) - day_of(time_ms, local_minutes) {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        _ => {
+            let stamp = Stamp::from_unix_ms(time_ms, local_minutes(time_ms));
+            format!("{} {}", stamp.day, month_name(time_ms, local_minutes))
+        }
+    }
+}
+
+/// "December 2026".
+pub fn month_name(time_ms: i64, local_minutes: fn(i64) -> i32) -> String {
+    let stamp = Stamp::from_unix_ms(time_ms, local_minutes(time_ms));
+    let month = MONTHS[usize::from(stamp.month.clamp(1, 12)) - 1];
+    format!("{month} {}", stamp.year)
+}
+
 pub fn file_size(bytes: u64) -> String {
     match bytes {
         0..1_000 => format!("{bytes} bytes"),

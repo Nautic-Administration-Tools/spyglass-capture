@@ -1,7 +1,8 @@
 //! The H.264 stream of a recording and the settings of its encoder.
 use super::writer::{kind, pair};
-use crate::recording::SECOND;
+use crate::recording::{Rate, SECOND};
 use anyhow::{Context, Result};
+use spyglass_core::video::VideoQuality;
 use windows::{
     core::{Interface, GUID, PWSTR},
     Win32::{
@@ -28,7 +29,13 @@ use windows::{
 /// to the last one, so this is what a crash can cost.
 const KEY_EVERY: i64 = 2 * SECOND;
 /// Of 100, for the rate control that keeps the quality the same.
-const QUALITY: u32 = 90;
+fn steady(quality: VideoQuality) -> u32 {
+    match quality {
+        VideoQuality::Small => 70,
+        VideoQuality::Normal => 90,
+        VideoQuality::High => 97,
+    }
+}
 
 pub(super) struct Video {
     pub stream: u32,
@@ -61,11 +68,16 @@ impl Video {
 pub(super) unsafe fn add_video(
     writer: &IMFSinkWriter,
     (width, height): (u32, u32),
-    fps: u32,
+    Rate { fps, quality }: Rate,
     card: bool,
 ) -> Result<Video> {
     let rate = (u64::from(width) * u64::from(height) * u64::from(fps) / 10)
         .clamp(1_500_000, 20_000_000) as u32;
+    let rate = match quality {
+        VideoQuality::Small => rate / 2,
+        VideoQuality::Normal => rate,
+        VideoQuality::High => rate * 2,
+    };
     let numbers = [(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)];
     let out = kind(MFMediaType_Video, MFVideoFormat_H264, &numbers)?;
     out.SetUINT32(&MF_MT_AVG_BITRATE, rate)?;
@@ -85,7 +97,7 @@ pub(super) unsafe fn add_video(
     // Encoders differ in what they accept. Their own settings are the fallback.
     // Pictures from memory may go to the encoder of Windows, also when the graphics card was asked:
     // it does not take every size.
-    let settings = settings(fps, card)?;
+    let settings = settings(fps, quality, card)?;
     writer
         .SetInputMediaType(stream, &input, &settings)
         .or_else(|_| writer.SetInputMediaType(stream, &input, None::<&IMFAttributes>))
@@ -114,14 +126,14 @@ unsafe fn mark_colours(type_: &IMFMediaType) -> Result<()> {
 
 /// Sharp text with little to do: the same quality for every picture, so still ones cost almost
 /// nothing and moving ones stay readable. No pictures that depend on later ones.
-unsafe fn settings(fps: u32, card: bool) -> Result<IMFAttributes> {
+unsafe fn settings(fps: u32, quality: VideoQuality, card: bool) -> Result<IMFAttributes> {
     let mut made: Option<IMFAttributes> = None;
     MFCreateAttributes(&mut made, 7)?;
     let made = made.context("Media Foundation gave no settings")?;
     let mode = eAVEncCommonRateControlMode_Quality.0 as u32;
     for (key, value) in [
         (CODECAPI_AVEncCommonRateControlMode, mode),
-        (CODECAPI_AVEncCommonQuality, QUALITY),
+        (CODECAPI_AVEncCommonQuality, steady(quality)),
         // Longer than `KEY_EVERY`, which decides.
         (CODECAPI_AVEncMPVGOPSize, fps * 20),
         (CODECAPI_AVEncMPVDefaultBPictureCount, 0),

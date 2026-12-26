@@ -33,6 +33,8 @@ pub enum CommandId {
     OpenEditor,
     OpenHistory,
     OpenSettings,
+    OpenWork,
+    OpenRules,
     OpenLogFolder,
     Quit,
 }
@@ -490,6 +492,41 @@ pub static COMMANDS: &[Command] = &[
             "plugin",
             "sxcu",
             "destination"
+        ]
+    ),
+    command!(
+        OpenWork = Working,
+        "app.work",
+        "Open background work",
+        "Background work",
+        App,
+        Settings,
+        None,
+        [
+            "progress",
+            "queue",
+            "waiting",
+            "transcribing",
+            "failed",
+            "download",
+            "pause"
+        ]
+    ),
+    command!(
+        OpenRules = Folder,
+        "app.rules",
+        "Open folder rules",
+        "Folder rules",
+        App,
+        Settings,
+        None,
+        [
+            "watch",
+            "convert",
+            "recipe",
+            "invoice",
+            "automatic",
+            "folder"
         ]
     ),
     command!(

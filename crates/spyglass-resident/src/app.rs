@@ -1,9 +1,11 @@
 //! The event loop and the windows. It sleeps until a key, a click, a timer or another thread
 //! wakes it. Nothing here polls.
+mod assistant;
 mod audio_bar;
 mod events;
 mod tray_retry;
 mod trouble;
+mod video_setup;
 mod way_out;
 mod windows;
 
@@ -18,6 +20,7 @@ use crate::{
     session::{Session, Task},
     text::Fonts,
     tray::Tray,
+    video_setup::VideoSetupView,
     widgets::{Attention, Control},
 };
 use anyhow::{bail, Context, Result};
@@ -66,6 +69,7 @@ pub enum UserEvent {
     Access(accesskit_winit::Event),
     /// The studio ended with an error, after this time.
     StudioFailed(Duration),
+    Assistant(assistant::Event),
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -126,6 +130,8 @@ pub struct App {
     panel_is_stale: bool,
     pins: Vec<Pin>,
     countdown: Option<Countdown>,
+    /// Exists while the choices for a video are open.
+    video_setup: Option<VideoSetupView>,
     /// Exists while a recording runs.
     recording: Option<RecordingView>,
     /// Exists while audio is recorded.
@@ -170,6 +176,9 @@ pub fn run(
     let question = serde_json::to_string(&command.map_or(Question::Status, Question::Run))?;
     let line = Mutex::new(proxy.clone());
     let claim = link::claim(paths.data(), RESIDENT, &question, move |text| {
+        if let Some(answer) = assistant::hear(text, &line) {
+            return answer;
+        }
         let question = serde_json::from_str(text).ok()?;
         let (reply, answer) = mpsc::sync_channel(1);
         line.lock()
@@ -210,6 +219,7 @@ pub fn run(
         panel_is_stale: false,
         pins: Vec::new(),
         countdown: None,
+        video_setup: None,
         recording: None,
         audio_bar: None,
         modifiers: Default::default(),
@@ -220,11 +230,15 @@ pub fn run(
         hurry: None,
         trouble: Default::default(),
     };
+    // Also in automated runs: they have a data folder of their own, and this is part of what is
+    // measured.
+    app.session.use_ai();
     // Automated runs never record, and they leave the start at sign-in alone. So does a copy of
     // the program with a data folder of its own.
     if rehearsal.is_none() {
         app.session.use_recorder(find_recorder());
         if std::env::var_os("SPYGLASS_DATA_DIR").is_none() {
+            app.session.use_explorer_menu();
             let system = spyglass_platform::sign_in_start();
             if let (Some(system), Ok(program)) = (system, std::env::current_exe()) {
                 app.session.use_sign_in(system.into(), &program);

@@ -51,6 +51,7 @@ fn job(folder: &Path, separate: bool) -> AudioJob {
         temporary: folder.join("bench.recording.m4a"),
         inbox: folder.join("inbox"),
         time_ms: 1,
+        transcript: None,
     }
 }
 

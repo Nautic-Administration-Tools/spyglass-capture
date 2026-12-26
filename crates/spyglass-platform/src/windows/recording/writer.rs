@@ -1,7 +1,7 @@
 //! H.264 and AAC in an MP4 file, through the sink writer of Media Foundation. The file is
 //! fragmented: it is complete up to the last fragment even when the program stops unexpectedly.
 use super::codec;
-use crate::recording::{nv12_bytes, nv12_from_bgra, Encoder, SECOND, SOUND_RATE};
+use crate::recording::{nv12_bytes, nv12_from_bgra, Encoder, Rate, SECOND, SOUND_RATE};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 use windows::{
@@ -76,22 +76,22 @@ impl Writer {
     pub fn create(
         path: &Path,
         size: (u32, u32),
-        fps: u32,
+        rate: impl Into<Rate>,
         sound: bool,
         hardware: bool,
     ) -> Result<Self> {
-        Self::open(path, Some((size, fps)), sound, hardware, None)
+        Self::open(path, Some((size, rate.into())), sound, hardware, None)
     }
 
     /// The pictures are NV12 textures of the device of `manager`.
     pub(super) fn on_card(
         path: &Path,
         size: (u32, u32),
-        fps: u32,
+        rate: Rate,
         sound: bool,
         manager: &IMFDXGIDeviceManager,
     ) -> Result<Self> {
-        Self::open(path, Some((size, fps)), sound, true, Some(manager))
+        Self::open(path, Some((size, rate)), sound, true, Some(manager))
     }
 
     /// Sound only, for `.m4a`.
@@ -101,7 +101,7 @@ impl Writer {
 
     fn open(
         path: &Path,
-        picture: Option<((u32, u32), u32)>,
+        picture: Option<((u32, u32), Rate)>,
         sound: bool,
         hardware: bool,
         card: Option<&IMFDXGIDeviceManager>,
@@ -130,7 +130,7 @@ impl Writer {
             )
             .context("The recording file could not be made")?;
             let video = match picture {
-                Some((size, fps)) => Some(codec::add_video(&writer, size, fps, card.is_some())?),
+                Some((size, rate)) => Some(codec::add_video(&writer, size, rate, card.is_some())?),
                 None => None,
             };
             let audio = match sound {

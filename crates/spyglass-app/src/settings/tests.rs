@@ -2,7 +2,10 @@ use super::*;
 use crate::testing::{views, wants_shots, Stage, World};
 use eframe::egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
-use spyglass_core::settings::Settings;
+use spyglass_core::{
+    settings::Settings,
+    video::{VideoQuality, VideoSize},
+};
 use spyglass_ui_model::{commands::CommandId, hotkeys::Binding};
 use std::path::Path;
 
@@ -51,6 +54,37 @@ fn the_page_is_short_and_advanced_only_shows_more() {
     assert!(labels(&stage) > basic);
     stage.settle();
     assert_eq!(file(&world), before);
+}
+
+#[test]
+fn the_tip_link_opens_the_ko_fi_page() {
+    let world = World::new();
+    let mut stage = world.open(SettingsPage::default());
+    stage.click("Leave a tip on Ko-fi");
+    let opened = world.desktop.opened.lock().unwrap().clone();
+    assert_eq!(opened, [std::path::PathBuf::from(TIPS)]);
+}
+
+#[test]
+fn older_captures_are_read_on_request_and_only_on_this_computer() {
+    use spyglass_core::ai::{Asked, State};
+    let world = World::new();
+    let folder = world.folder.path().join("captures");
+    std::fs::create_dir_all(folder.join("2026")).unwrap();
+    for name in ["2026/a.png", "b.mp4", "c.recording-1.mp4", "d.txt"] {
+        std::fs::write(folder.join(name), b"x").unwrap();
+    }
+    let mut stage = world.open(SettingsPage::default());
+    stage.click("Text and AI");
+    assert!(!stage.has("Read the captures I already have"));
+    stage.click("Read new captures by themselves: Get the text");
+    stage.click("Read the captures I already have");
+    stage.wait_for("1 file is waiting. It is read in the background.");
+    let jobs = crate::ai::queue(&world.services).list(State::Waiting);
+    assert_eq!(jobs.len(), 1);
+    let work = &jobs[0].work;
+    assert!(work.file.ends_with("a.png"));
+    assert_eq!((work.asked, work.online), (Asked::Automatic, Some(false)));
 }
 
 #[test]
@@ -144,6 +178,19 @@ fn taken() -> Status {
     }
 }
 
+/// It may be used, but the user hears what it does already.
+#[test]
+fn a_well_known_shortcut_is_named_as_soon_as_it_is_chosen() {
+    let world = World::new();
+    let mut stage = world.open(SettingsPage::default());
+    stage.click("Change the key for Capture an area, now Print Screen");
+    stage.key(Modifiers::CTRL, Key::W);
+    assert!(stage.has("Most programs use Ctrl + W to close a tab."));
+    saved(&mut stage, &world, "the key", |s| {
+        s.keys.region.as_deref() == Some("Ctrl+W")
+    });
+}
+
 #[test]
 fn a_key_of_another_program_is_named() {
     let world = World::with(taken(), |_| {});
@@ -190,6 +237,40 @@ fn closing_waits_for_the_last_change() {
     }
     let format = file(&world).image_format;
     assert_eq!(format, spyglass_core::settings::ImageFormat::Jpeg);
+}
+
+#[test]
+fn the_choices_for_videos_are_saved() {
+    let world = World::new();
+    let advanced = SettingsPage {
+        advanced: true,
+        ..SettingsPage::default()
+    };
+    let tall = crate::testing::View {
+        size: Some(vec2(720.0, 2000.0)),
+        ..views()[0].0
+    };
+    let mut stage = world.open_as(advanced, tall);
+    stage.settle();
+    for (label, done) in [
+        (
+            "Ask before each video",
+            (|s: &Settings| !s.video_ask_first) as fn(&Settings) -> bool,
+        ),
+        ("Webcam in videos", |s| s.video.webcam.on),
+        ("Video quality: High", |s| {
+            s.video.quality == VideoQuality::High
+        }),
+        ("Video frame rate: 60", |s| s.video.frame_rate == 60),
+        ("Largest video size: 720p", |s| {
+            s.video.size == VideoSize::P720
+        }),
+        ("Mouse pointer in videos", |s| !s.video.cursor),
+    ] {
+        stage.click(label);
+        saved(&mut stage, &world, label, done);
+    }
+    assert!(stage.has("Countdown before a video"));
 }
 
 #[test]
@@ -407,4 +488,50 @@ fn pictures_of_the_sound_settings() {
         stage.settle();
         stage.shot(&format!("settings-keys-{name}"));
     }
+}
+
+#[test]
+fn text_and_ai_asks_before_anything_goes_online() {
+    let world = World::new();
+    world.ai.answers.lock().unwrap().extend([
+        (
+            "online status".into(),
+            r#"{"service":"chatgpt","installed":true,"signed_in":false,"detail":""}"#.into(),
+        ),
+        ("mcp-setup print".into(), "{\"mcpServers\":{}}".into()),
+        ("mcp-setup claude-code".into(), String::new()),
+    ]);
+    let mut stage = world.open(SettingsPage::default());
+    stage.click("Text and AI");
+    stage.wait_for("Transcripts");
+    crate::ai::samples::pictures(&world, "settings-ai", SettingsPage::default, |s| {
+        s.click("Text and AI");
+        s.wait_for("Transcripts");
+    });
+    stage.click("Online service: ChatGPT");
+    stage.wait_for("Sound is never sent.");
+    stage.shot("settings-ai-consent");
+    stage.click("Not now");
+    assert!(file(&world).ai.online.service.is_none());
+    stage.click("Online service: ChatGPT");
+    stage.click("Use ChatGPT");
+    saved(&mut stage, &world, "the service", |s| {
+        s.ai.online.service.is_some()
+    });
+    stage.wait_for("You are not signed in yet.");
+    stage.shot("settings-ai-chatgpt");
+
+    stage.click("Online service: Claude");
+    stage.click("Use Claude");
+    stage.type_in("Claude key", "made-up-key");
+    stage.settle();
+    stage.click("Store the key");
+    stage.settle();
+    stage.wait_for("Remove the key");
+    stage.shot("settings-ai-claude");
+    stage.click("Copy the configuration");
+    stage.until("copied", |_| world.clipboard.text.lock().unwrap().is_some());
+    stage.click("Add to Claude Code");
+    stage.wait_for("Start your assistant again");
+    stage.shot("settings-ai-assistants");
 }

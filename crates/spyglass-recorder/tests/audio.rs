@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use spyglass_core::{
+    ai::{job::Asked, Queue, State, Want},
     audio::AudioSource,
     inbox::{Inbox, Kind},
-    recording::{line, AudioJob, Report, Request},
+    recording::{line, AudioJob, Report, Request, Transcript},
 };
 use spyglass_platform::{
     probe,
@@ -36,6 +37,7 @@ fn job(folder: &Path, sources: Vec<AudioSource>) -> AudioJob {
         temporary: folder.join("sound").join("meeting.recording.m4a"),
         inbox: folder.join("inbox"),
         time_ms: 7,
+        transcript: None,
     }
 }
 
@@ -209,4 +211,36 @@ fn a_recording_can_start_while_listening() {
         matches!(report, Some(Report::SavedAudio { .. })),
         "{report:?}"
     );
+}
+
+#[test]
+fn a_wanted_transcript_is_queued_with_the_file_of_each_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = vec![AudioSource::DefaultMicrophone, app("talk.exe", "Talk")];
+    let mut job = job(dir.path(), sources.clone());
+    let ai = dir.path().join("ai");
+    job.transcript = Some(Transcript {
+        ai: ai.clone(),
+        rename: true,
+        ..Transcript::default()
+    });
+    let (report, _) = run(job, &[], Duration::from_millis(600), &mut Fake::new());
+    let Report::SavedAudio { path, separate, .. } = report else {
+        panic!("{report:?}")
+    };
+    let waiting = Queue::new(&ai).list(State::Waiting);
+    let work = &waiting[0].work;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(
+        (&work.file, &work.want[..]),
+        (&path, &[Want::Transcript][..])
+    );
+    assert_eq!(
+        (work.rename, work.asked, work.time_ms),
+        (true, Asked::User, 7)
+    );
+    assert_eq!(work.application, "Talk");
+    let files: Vec<_> = work.sources.iter().map(|(f, _)| f.clone()).collect();
+    let kinds: Vec<_> = work.sources.iter().map(|(_, s)| s.clone()).collect();
+    assert_eq!((files, kinds), (separate, sources));
 }

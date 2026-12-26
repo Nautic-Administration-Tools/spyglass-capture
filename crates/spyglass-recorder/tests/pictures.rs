@@ -16,7 +16,9 @@ use spyglass_platform::{
     recording::{Clock, Encoder, Film, Pictures, SoundSystem, SOUND_RATE},
     Shape,
 };
-use spyglass_recorder::{film::Plain, recording::Recording, serve, sources::Sources, Devices};
+use spyglass_recorder::{
+    film::Plain, fit::Fit, recording::Recording, serve, sources::Sources, Devices,
+};
 use std::{
     cell::RefCell,
     io::{BufReader, Read, Write},
@@ -42,7 +44,7 @@ fn a_still_screen_keeps_its_times_and_stays_in_step_with_the_sound() {
     let file = writer(&path, (128, 96), true, true).unwrap();
     let list = [AudioSource::DefaultSpeakers];
     let sounds = Sources::new(Rc::new(system), &list, time.now());
-    let film = Box::new(Plain::new(Box::new(pictures), file));
+    let film = Box::new(Plain::new(Box::new(pictures), Fit::of(128, 96), file));
     let mut recording = Recording::start(Rc::new(time.clone()), film, sounds, || {}).unwrap();
     let mut run = |ms: i64| {
         for _ in 0..ms / 10 {
@@ -141,8 +143,8 @@ impl Devices for Computer {
     fn sounds(&mut self) -> Result<Rc<dyn SoundSystem>> {
         self.fake.sounds()
     }
-    fn pictures(&mut self, area: Rect) -> Result<Box<dyn Pictures>> {
-        self.fake.pictures(area)
+    fn pictures(&mut self, job: &Job) -> Result<Box<dyn Pictures>> {
+        self.fake.pictures(job)
     }
     fn fast_film(&mut self, job: &Job, sound: bool) -> Option<Result<Box<dyn Film>>> {
         self.asked.borrow_mut().push("card".into());
@@ -152,7 +154,7 @@ impl Devices for Computer {
             Card::Fails(after) => Some((|| {
                 let file = writer(&job.temporary, (128, 96), sound, true)?;
                 let pictures = Box::new(Colour::new(128, 96).0);
-                let film = Failing(Plain::new(pictures, file), after);
+                let film = Failing(Plain::new(pictures, Fit::of(128, 96), file), after);
                 Ok(Box::new(film) as Box<dyn Film>)
             })()),
         }
@@ -365,7 +367,7 @@ fn textures_become_a_video_without_leaving_the_graphics_card() {
         path: &path,
         size: (640, 360),
         shown: (640, 360),
-        fps: 30,
+        rate: 30.into(),
         sound: false,
     };
     let mut film = match made_up_film((641, 361), true, shape) {
@@ -403,7 +405,7 @@ fn a_still_recording_that_was_never_completed_keeps_almost_all() {
     let file = writer(&path, (320, 240), true, true).unwrap();
     let list = [AudioSource::DefaultSpeakers];
     let sounds = Sources::new(Rc::new(system), &list, time.now());
-    let film = Box::new(Plain::new(Box::new(pictures), file));
+    let film = Box::new(Plain::new(Box::new(pictures), Fit::of(320, 240), file));
     let mut recording = Recording::start(Rc::new(time.clone()), film, sounds, || {}).unwrap();
     for _ in 0..1500 {
         std::thread::sleep(Duration::from_millis(3));

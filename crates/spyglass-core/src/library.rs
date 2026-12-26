@@ -1,4 +1,5 @@
-//! Keeps captures and edits safe. The original is written first and never changed. Edits are
+//! Keeps captures and edits safe. The original is written first, and only "Overwrite" puts another
+//! picture in its place. Edits are
 //! JSON files in the data folder, linked to their originals, so the Pictures folder stays clean.
 mod autosave;
 pub use autosave::Autosaver;
@@ -264,6 +265,14 @@ impl Library {
     /// Saves the edits and marks them as done, when the user closes the editor.
     pub fn finish(&self, edit: &Edit) -> Result<(), Problem> {
         write(edit, false)
+    }
+
+    /// The original has another name now, and something else may have the old one. The edits are done
+    /// and stay with the original.
+    pub fn moved(&self, edit: &Edit, original: &Path) -> Result<(), Problem> {
+        let original = original.to_path_buf();
+        let edit = edit.clone();
+        write(&Edit { original, ..edit }, false)
     }
 
     /// Removes the edits. The original stays.

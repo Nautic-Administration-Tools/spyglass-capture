@@ -2,8 +2,11 @@
 mod dates;
 mod delete;
 mod details;
+mod filters;
 mod grid;
+mod groups;
 mod librarian;
+mod reading;
 mod strip;
 #[cfg(test)]
 mod tests;
@@ -13,30 +16,29 @@ use crate::{
     page::{Leave, Notice, Page, Wish},
     picture::Finished,
     services::Services,
-    theme::{
-        self, color,
-        controls::{self, choices, dropdown},
-        widgets::{callout, Action, Look},
-    },
+    theme::{self, color, controls},
     work::Work,
 };
 use dates::When;
 use delete::Deleting;
 pub use details::name;
 use eframe::egui::{self, vec2, CentralPanel, Context, Key, Modifiers, Panel, Ui, Vec2};
+pub use grid::paint_mark;
+use groups::{GroupBy, Section};
 use librarian::{Librarian, News, Order, PART};
+pub use reading::undo_name;
 use spyglass_core::{
-    history::{Entry, History, HistoryError, Kind, Query},
+    history::{CaptureFile, Entry, History, HistoryError, Kind, Query},
     inbox::Inbox,
     registry::{Problem, Shared},
 };
-use spyglass_ui_model::{icons::Icon, studio::View};
+use spyglass_ui_model::studio::View;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
-pub use strip::{CardAction, Picked};
+pub use strip::{Picked, RecordingAction};
 
 /// When it was made, how large it is, and so on.
 pub fn facts(entry: &Entry, services: &Services) -> String {
@@ -58,7 +60,9 @@ enum Done {
     Found(i64, PathBuf),
     Recycled,
     /// The recycle bin does not take this file, for this reason.
-    NoBin(Entry, String),
+    NoBin(Box<Entry>, String),
+    /// The earlier name is back.
+    Renamed,
     Nothing,
 }
 
@@ -69,6 +73,11 @@ pub struct HistoryPage {
     kind: Option<Kind>,
     when: When,
     pinned_only: bool,
+    group: GroupBy,
+    /// Where each group starts. `None` until the librarian has read them.
+    sections: Option<Vec<Section>>,
+    /// The groups of this round were asked for.
+    sections_asked: bool,
     /// Goes up with every new search and every change.
     round: u64,
     /// Set until the first answer to a new search arrives.
@@ -99,6 +108,7 @@ pub struct HistoryPage {
     details_height: f32,
     /// The same list as a strip under the editor.
     strip: strip::Strip,
+    reading: reading::Reading,
 }
 
 impl HistoryPage {
@@ -108,21 +118,32 @@ impl HistoryPage {
             text: self.text.clone(),
             from_ms: self.when.start_ms(now, services.local_minutes),
             before_ms: None,
-            kind: self.kind,
+            kinds: match self.kind {
+                Some(kind) => vec![kind],
+                None => self.strip.kinds(),
+            },
             pinned_only: self.pinned_only,
+            by_type: self.group == GroupBy::Type,
+            tag: self.reading.tag.clone(),
+            category: self.reading.category.clone(),
+            to_check: self.reading.to_check,
         }
     }
 
     fn search(&mut self) {
         self.reload();
         self.new_search = true;
+        self.sections = None;
         self.selected = None;
+        self.reading.marked.clear();
+        self.reading.anchor = None;
         self.grid.go_to_top();
     }
 
     fn reload(&mut self) {
         self.round += 1;
         self.asked.clear();
+        self.sections_asked = false;
     }
 
     fn entry(&self, index: usize) -> Option<&Entry> {
@@ -149,6 +170,15 @@ impl HistoryPage {
             .retain(|index, _| *index + 2 >= first && *index <= last + 2);
         self.asked
             .retain(|index| *index + 2 >= first && *index <= last + 2);
+        if self.group != GroupBy::Nothing && !std::mem::replace(&mut self.sections_asked, true) {
+            self.ask(Order::Sections {
+                round: self.round,
+                query: self.query(services),
+                by: self.group,
+                now_ms: (services.now_ms)(),
+                local_minutes: services.local_minutes,
+            });
+        }
         for index in first..=last {
             if self.asked.insert(index) {
                 self.ask(Order::Part {
@@ -179,6 +209,7 @@ impl HistoryPage {
             }
         }
         self.had_focus = focused;
+        self.hear_reading(ctx, services);
         while let Some(news) = self.helpers.as_ref().and_then(|h| h.librarian.news()) {
             self.take(news);
         }
@@ -202,8 +233,9 @@ impl HistoryPage {
                     self.notice.set("The capture is in the recycle bin.");
                 }
                 Ok(Done::NoBin(entry, why)) => {
-                    self.deleting = Some(Deleting::for_good(entry, why));
+                    self.deleting = Some(Deleting::for_good(*entry, why));
                 }
+                Ok(Done::Renamed) => self.after_renaming(),
                 Ok(Done::Nothing) => {}
                 Err(problem) => self.trouble = Some(problem.message),
             }
@@ -212,6 +244,11 @@ impl HistoryPage {
 
     fn take(&mut self, news: News) {
         match news {
+            News::Sections { round, sections } => {
+                if round == self.round {
+                    self.sections = Some(sections);
+                }
+            }
             News::Part { round, .. } if round != self.round => {}
             News::Part { index, part, .. } => {
                 if std::mem::take(&mut self.new_search) {
@@ -229,8 +266,14 @@ impl HistoryPage {
                         self.selected = Some((place, id));
                     }
                 }
+                if let Some((_, id)) = self.reading.anchor {
+                    if let Some(at) = part.entries.iter().position(|e| e.id == id) {
+                        self.reading.anchor = Some((index as usize * PART as usize + at, id));
+                    }
+                }
                 self.parts.insert(index, part.entries);
             }
+            News::Facets(facets) => self.reading.facets = facets,
             News::Located(file, place) => self.strip.located(&file, place),
             News::Changed => {
                 self.strip.changed();
@@ -245,109 +288,6 @@ impl HistoryPage {
             }
             News::Failed(problem) => self.trouble = Some(problem.to_string()),
         }
-    }
-
-    fn filters(&mut self, ui: &mut Ui) {
-        let mut changed = false;
-        // As high as the buttons, so that everything in the row lines up.
-        ui.spacing_mut().interact_size.y = 28.0;
-        ui.horizontal_wrapped(|ui| {
-            let room = ui.available_width();
-            let width = if room > 760.0 {
-                room - 490.0
-            } else {
-                room - 16.0
-            };
-            let hint = "Search titles, programs and file names";
-            let field = controls::field(ui, "Search the history", &mut self.text, hint, width);
-            changed |= field.changed() | controls::escape_clears(&field, &mut self.text);
-            let kinds = [
-                (None, "All kinds".to_owned()),
-                (Some(Kind::Image), "Pictures".to_owned()),
-                (Some(Kind::Video), "Videos".to_owned()),
-                (Some(Kind::Audio), "Audio".to_owned()),
-                (Some(Kind::Animation), "Animations".to_owned()),
-            ];
-            changed |= dropdown(ui, "Kind", 110.0, &mut self.kind, &kinds);
-            let dates = When::ALL.map(|(when, label)| (when, label.to_owned()));
-            changed |= dropdown(ui, "Date", 130.0, &mut self.when, &dates);
-            let mut pinned = self.pinned_only;
-            let options = [(false, "All"), (true, "Favourites")];
-            changed |= choices(ui, "Show", &mut pinned, &options);
-            self.pinned_only = pinned;
-        });
-        if changed {
-            self.search();
-        }
-    }
-
-    fn is_filtered(&self) -> bool {
-        !self.text.trim().is_empty()
-            || self.kind.is_some()
-            || self.when != When::Any
-            || self.pinned_only
-    }
-
-    fn messages(&mut self, ui: &mut Ui) {
-        if let Some(problem) = self.unusable.clone() {
-            let title = "The history cannot be opened";
-            let can_restart = matches!(problem, HistoryError::Damaged { .. });
-            callout(ui, Icon::Warning, title, &problem.to_string(), |ui| {
-                if can_restart {
-                    let fresh = Action::new(Icon::Check, "Keep the old file and start fresh");
-                    if fresh.look(Look::Main).show(ui).clicked() {
-                        self.ask(Order::StartFresh);
-                    }
-                }
-                let again = Action::new(Icon::TryAgain, "Try again").show(ui);
-                if again.clicked() {
-                    self.unusable = None;
-                    self.reload();
-                }
-            });
-        }
-        if let Some(backup) = self.backup.clone() {
-            let body = format!("The old one is kept as {}.", backup.display());
-            callout(ui, Icon::Check, "You have a new history", &body, |ui| {
-                if Action::new(Icon::Close, "Close this message")
-                    .show(ui)
-                    .clicked()
-                {
-                    self.backup = None;
-                }
-            });
-        }
-        if let Some(trouble) = self.trouble.clone() {
-            callout(ui, Icon::Warning, "That did not work", &trouble, |ui| {
-                if Action::new(Icon::Close, "Close this message")
-                    .show(ui)
-                    .clicked()
-                {
-                    self.trouble = None;
-                }
-            });
-        }
-    }
-
-    fn empty(&mut self, ui: &mut Ui) {
-        ui.add_space(36.0);
-        ui.vertical_centered(|ui| {
-            if self.is_filtered() {
-                controls::heading(ui, "Nothing found");
-                controls::muted(ui, "Try another word, or show all captures.");
-                ui.add_space(6.0);
-                let all = Action::new(Icon::OpenHistory, "Show all captures");
-                if all.show(ui).clicked() {
-                    self.text.clear();
-                    (self.kind, self.when, self.pinned_only) = (None, When::Any, false);
-                    self.search();
-                }
-            } else {
-                controls::heading(ui, "No captures yet");
-                let text = "Your captures appear here as soon as you take them.";
-                controls::muted(ui, text);
-            }
-        });
     }
 
     /// Runs an action on the chosen capture.
@@ -368,6 +308,25 @@ impl HistoryPage {
             Act::Copy if entry.kind != Kind::Image => Act::CopyFile,
             other => other,
         };
+        match act {
+            Act::Text => {
+                self.toggle_text();
+                return None;
+            }
+            Act::UndoName => {
+                self.undo_name(ctx, services, &entry);
+                return None;
+            }
+            // The file is from outside and stays where it is.
+            Act::Delete if entry.kind == Kind::Document => {
+                self.ask(Order::Delete(entry.id, CaptureFile::Keep));
+                self.selected = None;
+                self.notice
+                    .set("Removed from the history. The file is still there.");
+                return None;
+            }
+            _ => {}
+        }
         // Only a picture has an editor. Anything else opens in its usual program.
         if matches!(act, Act::Edit | Act::Play) && entry.kind != Kind::Image {
             self.open_outside(ctx, services, &entry.path);
@@ -415,6 +374,7 @@ impl HistoryPage {
             }),
             Act::Pin => self.ask(Order::Pin(entry.id, !entry.pinned)),
             Act::Delete => self.deleting = Some(Deleting::new(entry)),
+            Act::Text | Act::UndoName => {}
         }
         None
     }
@@ -467,6 +427,9 @@ enum Act {
     Find,
     Pin,
     Delete,
+    /// Shows or hides "Text and tags".
+    Text,
+    UndoName,
 }
 
 impl HistoryPage {
@@ -501,6 +464,15 @@ impl Page for HistoryPage {
         Panel::top("history filters")
             .frame(frame(p.window))
             .show(ui, |ui| self.filters(ui));
+        // In a narrow window "Text and tags" takes the place of the list.
+        if self.text_side(ui, services) {
+            // Its keys, such as Delete, are not for a list that nobody sees.
+            self.grid.has_focus = false;
+            self.end();
+            self.ask_delete(&ctx, services);
+            let wish = act.and_then(|act| self.act(&ctx, services, act));
+            return wish.into_iter().collect();
+        }
         // Filled in after the captures, so that Tab goes from the search to them and then to the
         // actions.
         let mut below = None;
@@ -527,7 +499,11 @@ impl Page for HistoryPage {
             }
         });
         if let Some(mut below) = below {
-            act = self.details(&mut below, services).or(act);
+            if self.reading.marked.len() > 1 {
+                self.several(&mut below, services);
+            } else {
+                act = self.details(&mut below, services).or(act);
+            }
             let height = below.min_rect().height();
             if (height - self.details_height).abs() > 0.5 {
                 self.details_height = height;
@@ -542,6 +518,7 @@ impl Page for HistoryPage {
 
     /// What was asked for is still done, such as a copy or the deletion of a file.
     fn may_close(&mut self, ctx: &Context, _services: &Arc<Services>) -> Leave {
+        self.flush_text();
         self.hear_work();
         let librarian = self.helpers.as_ref().map(|h| &h.librarian);
         let changing = librarian.is_some_and(Librarian::is_changing);
@@ -597,6 +574,7 @@ pub fn copy_text(services: &Services, text: &str) -> Result<(), Problem> {
 pub fn note_link(services: &Services, file: &Path, shared: &Shared) -> Result<(), HistoryError> {
     let history = History::open(&services.paths.history_file())?;
     history.take_in(&Inbox::new(services.paths.inbox()))?;
+    history.take_in_results(&crate::ai::results(services))?;
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let query = Query {
         text: name.into_owned(),

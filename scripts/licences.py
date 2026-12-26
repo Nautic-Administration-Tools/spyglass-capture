@@ -1,7 +1,8 @@
 """Writes the licence texts of every library in the shipped programs. Usage: licences.py OUTPUT"""
 import json, pathlib, subprocess, sys
 
-PROGRAMS = ["spyglass-resident", "spyglass-app", "spyglass-recorder", "spyglass-plugin-worker"]
+PROGRAMS = ["spyglass-resident", "spyglass-app", "spyglass-recorder", "spyglass-ai",
+            "spyglass-plugin-worker"]
 TARGET = "x86_64-pc-windows-msvc"
 
 shipped = set()

@@ -29,11 +29,11 @@ fn start(time: &Time, pictures: Colour, system: &System, path: &Path, sound: boo
         false => Vec::new(),
     };
     let system = Rc::new(system.clone());
-    let size = Fit::of(pictures.size().0, pictures.size().1).size;
-    let file = writer(path, size, sound, true).unwrap();
+    let fit = Fit::of(pictures.size().0, pictures.size().1);
+    let file = writer(path, fit.size, sound, true).unwrap();
     Recording::start(
         Rc::new(time.clone()),
-        Box::new(Plain::new(Box::new(pictures), file)),
+        Box::new(Plain::new(Box::new(pictures), fit, file)),
         Sources::new(system, &list, time.now()),
         || {},
     )

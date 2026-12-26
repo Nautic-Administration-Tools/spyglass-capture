@@ -31,7 +31,15 @@ fn the_spare_key_is_kept_for_the_next_start() {
     let (mut s, _) = session(folder.path(), &["PrintScreen"]);
     s.start_up_message();
     assert!(s.flow.panel_visible);
+    // The studio changes the file at the same time.
+    let studio = Settings {
+        show_panel: false,
+        ..Settings::default()
+    };
+    let file = folder.path().join("settings.json");
+    studio.save(&file).unwrap();
     s.panel_action(PanelAction::Fix(KeyFix::UseSpare));
+    assert!(!Settings::load(&file).unwrap().show_panel);
     assert_eq!(
         s.flow.panel.as_ref().unwrap().status().1,
         "The capture key works"

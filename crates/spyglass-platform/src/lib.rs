@@ -4,17 +4,23 @@ use spyglass_core::{Bitmap, Rect};
 use std::path::PathBuf;
 
 mod access;
+pub mod explorer_menu;
 mod names;
 #[cfg(feature = "recording")]
 pub mod recording;
 mod recycle;
+#[cfg(feature = "sound")]
+pub mod sound;
 mod startup;
-#[cfg(all(windows, feature = "bench"))]
-pub use windows::recording::{made_up_film, made_up_pictures, page, usage};
+pub mod watch;
+pub mod work;
 #[cfg(all(windows, feature = "recording"))]
 pub use windows::recording::{
-    prepare_recording, probe, CardFilm, ScreenPictures, Shape, SystemClock, SystemSound, Writer,
+    cameras, open_camera, prepare_recording, probe, CardFilm, ScreenPictures, Shape, SystemClock,
+    SystemSound, Writer,
 };
+#[cfg(all(windows, feature = "bench"))]
+pub use windows::recording::{made_up_film, made_up_pictures, page, usage};
 #[cfg(not(windows))]
 mod unsupported;
 #[cfg(windows)]
@@ -202,8 +208,33 @@ pub trait Hotkeys {
     fn pressed(&mut self) -> Vec<u32>;
 }
 
+/// A recognised word and where it is, in pixels of the picture.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 pub trait TextRecognition: Send + Sync {
     fn recognize(&self, image: &Bitmap) -> Result<String>;
+
+    /// The words of each line that was found. Reading order between lines is not promised.
+    fn lines(&self, _image: &Bitmap) -> Result<Vec<Vec<Word>>> {
+        anyhow::bail!("Text with its place cannot be read on this computer")
+    }
+
+    /// As `lines`, but quicker: small letters can be missed.
+    fn glance(&self, image: &Bitmap) -> Result<Vec<Vec<Word>>> {
+        self.lines(image)
+    }
+
+    /// What `lines` gives, for a picture that `glance` has seen.
+    fn after_glance(&self, _image: &Bitmap, seen: Vec<Vec<Word>>) -> Result<Vec<Vec<Word>>> {
+        Ok(seen)
+    }
 }
 
 pub trait SecretStore: Send + Sync {

@@ -1,6 +1,7 @@
 //! Hosts the editor: opens a capture, saves the edits all the time, and copies, saves or shares
 //! the finished picture.
 mod effects;
+mod save;
 #[cfg(test)]
 mod tests;
 
@@ -18,17 +19,10 @@ use crate::{
 };
 use effects::EffectPanel;
 use eframe::egui::{self, vec2, CentralPanel, Context, Panel, Ui, Vec2};
-use spyglass_core::{
-    document::Document,
-    files,
-    history::{History, Kind, NewEntry},
-    library::Edit,
-    log,
-    registry::Problem,
-    Bitmap,
-};
+use save::{overwrite, save_as, save_new};
+use spyglass_core::{document::Document, library::Edit, registry::Problem, Bitmap};
 use spyglass_editor::{Editor, EditorAction, HostButton, Offers, SaveState};
-use spyglass_render::{codec, Format};
+use spyglass_render::codec;
 use spyglass_ui_model::{icons::Icon, studio::View};
 use std::{
     path::{Path, PathBuf},
@@ -47,6 +41,8 @@ enum Done {
     Share(Finished),
     /// This new capture, and what to say about it.
     New(PathBuf, String),
+    /// The file holds the finished picture now, so it must be opened anew. What to say about it.
+    Replaced(String),
     Nothing,
 }
 
@@ -63,6 +59,8 @@ pub struct EditPage {
     open: Option<Open>,
     failed: Option<Problem>,
     actions: Work<Done>,
+    /// The running action can write over the capture. A change in the meantime would be lost.
+    locked: bool,
     /// Taken while closing, for `report`.
     outcome: Option<Result<Done, Problem>>,
     /// The user wants to leave as soon as the action is ready.
@@ -105,6 +103,7 @@ impl EditPage {
             open: None,
             failed: None,
             actions: Work::default(),
+            locked: false,
             outcome: None,
             leaving: false,
             stay: false,
@@ -134,6 +133,26 @@ impl EditPage {
 
     pub fn set_lead(&mut self, lead: Vec<HostButton>) {
         self.lead = lead;
+    }
+
+    /// A panel of the window stands in the place of the properties.
+    pub fn set_beside(&mut self, beside: bool) {
+        if let Some(open) = &mut self.open {
+            open.editor.set_beside(beside);
+        }
+    }
+
+    /// The tab beside the properties. See `Editor::set_tab`.
+    pub fn set_tab(&mut self, tab: Option<(usize, &'static str)>) {
+        if let Some(open) = &mut self.open {
+            open.editor.set_tab(tab);
+        }
+    }
+
+    /// The user chose a tool or a shape, and wants to see its properties.
+    pub fn take_wants_properties(&mut self) -> bool {
+        let open = self.open.as_mut();
+        open.is_some_and(|open| open.editor.take_wants_properties())
     }
 
     /// True when the editor is there, so it draws the tool row.
@@ -200,6 +219,7 @@ impl EditPage {
                 let mut editor = Editor::open(Arc::new(original), &self.file, document);
                 editor.set_offers(Offers {
                     save_as: true,
+                    overwrite: true,
                     share: true,
                     // The resident cannot pin a picture from the studio yet.
                     pin: false,
@@ -239,26 +259,32 @@ impl EditPage {
             EditorAction::Pin => return None,
             EditorAction::Host(at) => return Some(Wish::Host(at)),
             EditorAction::PasteImage => return Some(Wish::PastePicture),
-            EditorAction::Copy | EditorAction::SaveAs | EditorAction::Share => {}
+            EditorAction::Copy
+            | EditorAction::SaveAs
+            | EditorAction::Overwrite
+            | EditorAction::Share => {}
         }
         // One at a time: a second file dialog over the first would only confuse.
         if self.actions.is_running() {
             open.editor.notify(NOT_READY);
             return None;
         }
+        self.locked = matches!(action, EditorAction::SaveAs | EditorAction::Overwrite);
         let original = open.editor.original().clone();
-        let document = open.editor.document().clone();
+        let mut edit = open.edit.clone();
+        edit.document = open.editor.document().clone();
         let (file, services) = (self.file.clone(), services.clone());
         self.actions.start(ctx, move |_| {
             // Always drawn from the document of this moment, so nothing that is hidden on the
             // screen can be in the result.
-            let finished = Finished::draw(&original, &document, &file);
+            let finished = Finished::draw(&original, &edit.document, &file);
             match action {
                 EditorAction::Copy => {
                     copy_image(&services, &finished)?;
                     Ok(Done::Said("Copied. You can paste it now.".into()))
                 }
-                EditorAction::SaveAs => save_as(&services, &finished),
+                EditorAction::SaveAs => save_as(&services, &finished, &edit),
+                EditorAction::Overwrite => overwrite(&services, &finished, &edit),
                 _ => Ok(Done::Share(finished)),
             }
         });
@@ -275,10 +301,16 @@ impl EditPage {
         } else if services.saver.is_saved(&open.edit) {
             open.editor.set_save_state(SaveState::Saved);
         }
-        match self.outcome.take().or_else(|| self.actions.take())? {
+        let outcome = self.outcome.take().or_else(|| self.actions.take())?;
+        self.locked = false;
+        match outcome {
             Ok(Done::Said(text)) => open.editor.notify(text),
             Ok(Done::Share(finished)) => return Some(Wish::Share(finished)),
             Ok(Done::New(file, welcome)) => return Some(Wish::Made { file, welcome }),
+            Ok(Done::Replaced(text)) => {
+                self.welcome = Some(text);
+                self.open = None;
+            }
             Ok(Done::Nothing) => {}
             Err(problem) => {
                 open.editor.notify(problem.message);
@@ -326,98 +358,6 @@ impl Open {
         self.touched = true;
         services.saver.changed(self.edit.clone());
     }
-}
-
-/// The formats of "Save as". The first is offered first.
-const FORMATS: &[(&str, &[&str])] = &[
-    ("PNG picture", &["png"]),
-    ("JPEG picture", &["jpg", "jpeg"]),
-    ("WebP picture", &["webp"]),
-];
-
-fn save_as(services: &Services, finished: &Finished) -> Result<Done, Problem> {
-    let settings = services.settings.get();
-    let name = format!("{} edited.png", finished.name);
-    let start = finished.original.with_file_name(name);
-    let chosen = services
-        .desktop
-        .choose_new_file("Save the picture as", &start, FORMATS)
-        .map_err(|e| Problem::new(format!("{e}."), format!("{e:#}")))?;
-    let Some(mut file) = chosen else {
-        return Ok(Done::Nothing);
-    };
-    let extension = file
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let format = match extension.as_str() {
-        "jpg" | "jpeg" => Format::Jpeg {
-            quality: settings.advanced.jpeg_quality,
-        },
-        "webp" => Format::WebP,
-        "png" => Format::PngSmall,
-        _ => {
-            // Adding an ending makes another name, and the dialog did not ask about that one.
-            let mut name = file.file_name().unwrap_or_default().to_owned();
-            name.push(".png");
-            file.set_file_name(name);
-            if file.exists() {
-                return Err(Problem::new(
-                    format!(
-                        "There is already a file {}. Choose another name.",
-                        file.display()
-                    ),
-                    "the name without an ending was free",
-                ));
-            }
-            Format::PngSmall
-        }
-    };
-    let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
-    if same(&file, &finished.original) {
-        return Err(Problem::new(
-            "Choose another name. Your capture itself always stays unchanged.",
-            "save over the original",
-        ));
-    }
-    let bytes = codec::encode(&finished.image, format)?;
-    files::write_atomic(&file, &bytes).map_err(|e| {
-        let text = format!(
-            "The picture could not be saved as {}. Your capture and edits are safe. Choose another folder.",
-            file.display()
-        );
-        Problem::new(text, e.to_string())
-    })?;
-    Ok(Done::Said(format!("Saved as {}", file.display())))
-}
-
-/// Keeps the result of an effect as a capture of its own, beside the original. The text says when
-/// that folder failed and the capture is elsewhere.
-fn save_new(
-    services: &Services,
-    original: &Path,
-    image: &Bitmap,
-) -> Result<(PathBuf, Option<String>), Problem> {
-    let bytes = codec::encode(image, Format::PngSmall)?;
-    let saved = services.library.save_edited(original, "png", &bytes)?;
-    let entry = NewEntry {
-        path: saved.path.clone(),
-        time_ms: (services.now_ms)(),
-        kind: Kind::Image,
-        width: image.width(),
-        height: image.height(),
-        app: String::new(),
-        window_title: picture::stem(&saved.path),
-    };
-    // The picture itself is safe. Only the history would not list it.
-    match History::open(&services.paths.history_file()).and_then(|h| h.add(&entry)) {
-        Ok(_) => {
-            services.edits_changed();
-            services.captures_changed();
-        }
-        Err(e) => log::failed("Adding a new capture to the history", e),
-    }
-    Ok((saved.path, saved.problem.map(|problem| problem.message)))
 }
 
 impl Page for EditPage {
@@ -478,7 +418,7 @@ impl Page for EditPage {
                 .frame(egui::Frame::new().fill(color(p.window)).inner_margin(8))
                 .show(ui, |ui| wishes.extend(self.stuck_view(ui)));
         }
-        let busy = self.held || self.effect.is_some() || self.closing.is_some();
+        let busy = self.held || self.locked || self.effect.is_some() || self.closing.is_some();
         let Some(open) = &mut self.open else {
             return wishes;
         };
@@ -532,6 +472,11 @@ impl Page for EditPage {
         // A file that is being saved may not be cut off, and the user must hear when it fails.
         if self.outcome.is_none() {
             self.outcome = self.actions.take();
+        }
+        // All edits are in the file now, so nothing is left to save.
+        if matches!(self.outcome, Some(Ok(Done::Replaced(_)))) {
+            self.open = None;
+            return Leave::Yes;
         }
         if matches!(self.outcome, Some(Ok(Done::Share(_) | Done::New(..)))) {
             // The next pass opens the other window first.

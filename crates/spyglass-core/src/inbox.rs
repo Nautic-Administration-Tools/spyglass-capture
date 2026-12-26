@@ -15,6 +15,8 @@ pub enum Kind {
     /// GIF and similar.
     Animation,
     Audio,
+    /// A PDF or another file from outside that was read. Spyglass cannot show it itself.
+    Document,
 }
 
 impl Kind {
@@ -25,6 +27,7 @@ impl Kind {
             Self::Video => "video",
             Self::Animation => "animation",
             Self::Audio => "audio",
+            Self::Document => "document",
         }
     }
     #[cfg(feature = "history")]
@@ -33,6 +36,7 @@ impl Kind {
             "video" => Self::Video,
             "animation" => Self::Animation,
             "audio" => Self::Audio,
+            "document" => Self::Document,
             _ => Self::Image,
         }
     }

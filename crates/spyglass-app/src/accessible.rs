@@ -1,4 +1,6 @@
 //! Every window with only the keyboard, with a screen reader, and in a small window.
+mod ai;
+
 use crate::{
     demo,
     edit::EditPage,

@@ -63,6 +63,7 @@ impl App {
                 let _ = reply.try_send(status);
                 tasks
             }
+            UserEvent::Assistant(event) => return self.assist(event_loop, event),
             UserEvent::Access(event) => return self.access(event_loop, event),
             UserEvent::StudioFailed(lived) => {
                 let (title, body) = studio_message(lived);
@@ -100,7 +101,8 @@ impl App {
                 | Place::Panel
                 | Place::Countdown
                 | Place::Recording
-                | Place::Audio,
+                | Place::Audio
+                | Place::VideoSetup,
             ),
         ) = (&event, place)
         {
@@ -133,6 +135,13 @@ impl App {
                     self.press_audio(event_loop, action);
                 }
             }
+            Some(Place::VideoSetup) => {
+                let shift = self.modifiers.shift_key();
+                let view = self.video_setup.as_mut();
+                if let Some(action) = view.and_then(|v| v.event(&event, shift)) {
+                    self.press_setup(event_loop, action);
+                }
+            }
             // The last case is an event of a window that is already gone.
             Some(Place::Pin(_)) | None => {}
         }
@@ -160,6 +169,7 @@ impl App {
         if !tasks.is_empty() {
             self.perform(event_loop, tasks);
         }
+        self.update_video_setup(event_loop);
         self.update_recording(event_loop);
         self.update_audio_bar(event_loop);
         self.paint_overlay(event_loop, false);
@@ -359,6 +369,11 @@ impl App {
                     bar.describe();
                 }
             }
+            (Access::InitialTreeRequested, Some(Place::VideoSetup)) => {
+                if let Some(view) = &mut self.video_setup {
+                    view.describe();
+                }
+            }
             (Access::ActionRequested(request), Some(place)) => {
                 let Some(control) = access::pressed(&request) else {
                     return;
@@ -377,6 +392,12 @@ impl App {
                         self.perform(event_loop, tasks);
                     }
                     Place::Pin(i) => drop(self.pins.remove(i)),
+                    Place::VideoSetup => {
+                        let view = self.video_setup.as_ref();
+                        if let Some(action) = view.and_then(|v| v.pressed_by_reader(control)) {
+                            self.press_setup(event_loop, action);
+                        }
+                    }
                     Place::Audio => {
                         let bar = self.audio_bar.as_ref();
                         if let Some(action) = bar.and_then(|b| b.pressed_by_reader(control)) {

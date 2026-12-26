@@ -14,7 +14,7 @@ pub mod timeline;
 use anyhow::Result;
 use spyglass_core::{
     recording::{line, Job, Report, Request},
-    Rect,
+    video::{Camera, Webcam},
 };
 use spyglass_platform::recording::{Clock, Encoder, Film, Pictures, SoundSystem};
 use std::{
@@ -29,7 +29,18 @@ pub trait Devices {
     fn clock(&mut self) -> Rc<dyn Clock>;
     /// Also prepares this thread for recording, so it is asked before anything else.
     fn sounds(&mut self) -> Result<Rc<dyn SoundSystem>>;
-    fn pictures(&mut self, area: Rect) -> Result<Box<dyn Pictures>>;
+    /// The webcams that are plugged in. Opens none.
+    fn cameras(&mut self) -> Result<Vec<Camera>> {
+        Ok(Vec::new())
+    }
+    /// Turns the webcam on, for all pictures and films that are opened after it. A webcam that
+    /// does not work is no reason to record nothing: `webcam_trouble` tells it.
+    fn open_webcam(&mut self, _webcam: &Webcam) {}
+    /// One sentence without its full stop.
+    fn webcam_trouble(&self) -> Option<String> {
+        None
+    }
+    fn pictures(&mut self, job: &Job) -> Result<Box<dyn Pictures>>;
     /// Pictures and video file in one, for the way that stays on the graphics card. `None` where
     /// there is no such way. When it fails, `pictures` and `video_file` do the job.
     fn fast_film(&mut self, _job: &Job, _sound: bool) -> Option<Result<Box<dyn Film>>> {
@@ -85,6 +96,13 @@ pub fn serve(
                 match run::choose(sources, &requests, &mut tell, devices) {
                     Ok(Some(next)) => first = Some(next),
                     Ok(None) => return None,
+                    Err(e) => break failed(&e),
+                }
+            }
+            Some(Request::Cameras) => {
+                // The first call also prepares this thread.
+                match devices.sounds().and_then(|_| devices.cameras()) {
+                    Ok(found) => break Report::Cameras { found },
                     Err(e) => break failed(&e),
                 }
             }

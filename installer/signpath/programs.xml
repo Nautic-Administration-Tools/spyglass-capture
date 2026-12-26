@@ -9,6 +9,7 @@
       <include path="spyglass.exe" />
       <include path="spyglass-studio.exe" />
       <include path="spyglass-recorder.exe" />
+      <include path="spyglass-ai.exe" />
       <include path="spyglass-plugin-worker.exe" />
       <for-each>
         <authenticode-sign description="Spyglass Capture" description-url="https://github.com/Nautic-Administration-Tools/spyglass-capture" />

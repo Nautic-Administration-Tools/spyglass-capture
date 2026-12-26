@@ -1,14 +1,70 @@
 //! What the resident and `spyglass-recorder` say to each other: one JSON value per line, over the
 //! standard input and output of the recorder.
 use crate::{
+    ai::{self, AiSettings, SpeechModel},
     audio::{AudioSource, FoundSource},
-    files, naming, Rect,
+    files, naming,
+    video::{Camera, VideoOptions},
+    Rect,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
+
+/// A transcript is wanted after the recording. It travels in the job, so it is written also when
+/// the resident is gone by then.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transcript {
+    /// `Paths::ai`.
+    pub ai: PathBuf,
+    pub model: SpeechModel,
+    /// Empty: the model finds it.
+    pub language: String,
+    /// The recording gets a name from what was said.
+    pub rename: bool,
+}
+
+impl Transcript {
+    /// As the settings say. `ai` is `Paths::ai`.
+    pub fn from_settings(ai: PathBuf, settings: &AiSettings) -> Self {
+        let model = settings.speech_model;
+        Self {
+            ai,
+            model,
+            language: match model.takes_language() {
+                true => settings.language.clone(),
+                false => String::new(),
+            },
+            rename: settings.name_recordings,
+        }
+    }
+
+    /// Writes the job. Start the worker after this.
+    pub fn queue(
+        &self,
+        file: &Path,
+        sources: Vec<(PathBuf, AudioSource)>,
+        time_ms: i64,
+        application: &str,
+    ) -> io::Result<String> {
+        ai::Queue::new(&self.ai).add(ai::Work {
+            file: file.to_owned(),
+            want: vec![ai::Want::Transcript],
+            asked: ai::Asked::User,
+            speech_model: Some(self.model),
+            language: (!self.language.is_empty()).then(|| self.language.clone()),
+            rename: self.rename,
+            by_itself: true,
+            sources,
+            application: application.to_owned(),
+            time_ms,
+            ..ai::Work::default()
+        })
+    }
+}
 
 /// Everything the recorder needs, so it can finish alone when the resident is gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +92,10 @@ pub struct Job {
     /// The user turned the graphics card off for videos: convert and encode with the processor.
     #[serde(default)]
     pub processor_only: bool,
+    #[serde(default)]
+    pub options: VideoOptions,
+    #[serde(default)]
+    pub transcript: Option<Transcript>,
 }
 
 /// An audio recording. The finished files are `.m4a`.
@@ -50,6 +110,8 @@ pub struct AudioJob {
     pub temporary: PathBuf,
     pub inbox: PathBuf,
     pub time_ms: i64,
+    #[serde(default)]
+    pub transcript: Option<Transcript>,
 }
 
 /// To the recorder. `Start`, `StartAudio` or `Listen` comes first. The end of the input means
@@ -64,6 +126,8 @@ pub enum Request {
     Listen {
         sources: Vec<AudioSource>,
     },
+    /// Answered with one `Report::Cameras`, and then the recorder ends. Opens no camera.
+    Cameras,
     /// Ends the waiting of `Job::wait`.
     Go,
     Pause,
@@ -101,6 +165,10 @@ pub enum Report {
     /// What can be chosen now, answered to `Listen`.
     Sources {
         found: Vec<FoundSource>,
+    },
+    /// The answer to `Request::Cameras`.
+    Cameras {
+        found: Vec<Camera>,
     },
     /// Loudest sample since the last report for each source of the request, 0 to 100. Several times
     /// a second, for `Listen` and `StartAudio`.
@@ -140,6 +208,42 @@ pub fn separate_stem(temporary: &Path, number: usize) -> String {
     format!("{stem}.source {number}")
 }
 
+/// As `place_separate`, but keeps which source each file has, for who said what.
+pub fn place_sources(
+    recording: &Path,
+    singles: Vec<(PathBuf, AudioSource)>,
+) -> Vec<(PathBuf, AudioSource)> {
+    let place = |(file, source): (PathBuf, AudioSource)| {
+        let single = [(file, source.label().to_owned())];
+        let placed = place_separate(recording, &single).pop()?;
+        Some((placed, source))
+    };
+    singles.into_iter().filter_map(place).collect()
+}
+
+/// The files of the single sources beside a finished recording. Only their names tell which source
+/// they were, which is enough for who said what.
+pub fn sources_beside(recording: &Path) -> Vec<(PathBuf, AudioSource)> {
+    let stem = recording.file_stem().unwrap_or_default().to_string_lossy();
+    let folder = recording.with_file_name(format!("{stem} sources"));
+    let known = [AudioSource::DefaultMicrophone, AudioSource::DefaultSpeakers];
+    let of = |file: PathBuf| {
+        let name = file.file_stem()?.to_string_lossy().into_owned();
+        let sound = file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("m4a"));
+        let source = known.iter().find(|s| s.label() == name).cloned();
+        sound.then(|| {
+            let program = name.clone();
+            (file, source.unwrap_or(AudioSource::App { program, name }))
+        })
+    };
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut found: Vec<_> = files.filter_map(|f| of(f.path())).collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
 /// Moves each separate file, with the label of its source, to the folder `<recording> sources`. One
 /// that cannot move stays where it is.
 pub fn place_separate(recording: &Path, singles: &[(PathBuf, String)]) -> Vec<PathBuf> {
@@ -169,5 +273,42 @@ mod tests {
         assert_eq!(length_text(7_900), "0:07");
         assert_eq!(length_text(750_000), "12:30");
         assert_eq!(length_text(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn a_transcript_that_starts_by_itself_goes_online_only_when_that_is_allowed() {
+        let mut settings = AiSettings::default();
+        settings.online.service = Some(ai::OnlineService::ChatGpt);
+        settings.online.first = true;
+        let place = tempfile::tempdir().unwrap();
+        let transcript = Transcript::from_settings(place.path().into(), &settings);
+        let id = transcript
+            .queue(Path::new("a.m4a"), Vec::new(), 0, "")
+            .unwrap();
+        let work = ai::Queue::new(place.path()).find(&id).unwrap().1.work;
+        let service = |settings: &AiSettings| settings.online_for(work.by_hand(), work.online);
+        assert_eq!(service(&settings), None);
+        settings.online.automatic = true;
+        assert!(service(&settings).is_some());
+        // Turned off again while the job waits, also when the job itself says online.
+        settings.online.automatic = false;
+        assert_eq!(service(&settings), None);
+        assert_eq!(settings.online_for(false, Some(true)), None);
+    }
+
+    #[test]
+    fn the_sources_of_a_finished_recording_are_found_by_their_names() {
+        let place = tempfile::tempdir().unwrap();
+        let recording = place.path().join("call.m4a");
+        assert!(sources_beside(&recording).is_empty());
+        let folder = place.path().join("call sources");
+        fs::create_dir(&folder).unwrap();
+        for name in ["My microphone.m4a", "Teams.m4a", "notes.txt"] {
+            fs::write(folder.join(name), "x").unwrap();
+        }
+        let found = sources_beside(&recording);
+        let labels: Vec<_> = found.iter().map(|(_, s)| s.label()).collect();
+        assert_eq!(labels, ["My microphone", "Teams"]);
+        assert_eq!(found[0].1, AudioSource::DefaultMicrophone);
     }
 }

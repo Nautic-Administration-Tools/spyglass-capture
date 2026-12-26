@@ -41,7 +41,7 @@ pub(crate) fn choose(
             Ok(Request::Stop | Request::Discard) | Err(RecvTimeoutError::Disconnected) => {
                 return Ok(None)
             }
-            Ok(Request::Pause | Request::Resume)
+            Ok(Request::Pause | Request::Resume | Request::Cameras)
             | Ok(Request::Go)
             | Err(RecvTimeoutError::Timeout) => {}
         }

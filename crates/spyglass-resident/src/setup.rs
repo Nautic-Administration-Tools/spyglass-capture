@@ -30,7 +30,14 @@ pub fn run(action: Option<&str>) -> Result<()> {
         Some("quit") => quit(paths.data(), TIME_TO_END),
         Some("start-on") => start(&paths, system.as_deref(), &program, true),
         Some("start-off") => start(&paths, system.as_deref(), &program, false),
-        Some("remove") => remove(system.as_deref(), &program),
+        Some("remove") => {
+            // A portable copy elsewhere keeps its own menu, and so does a copy for tests.
+            if system.is_some() && spyglass_platform::explorer_menu::is_of(&program) {
+                spyglass_platform::explorer_menu::set(false, &program)
+                    .map_err(anyhow::Error::msg)?;
+            }
+            remove(system.as_deref(), &program)
+        }
         _ => bail!("Unknown request of the installer"),
     }
 }
@@ -57,11 +64,9 @@ fn quit(data: &Path, patience: Duration) -> Result<()> {
 /// The answer to "Start with Windows" goes into the settings, because the program follows those.
 fn start(paths: &Paths, system: Option<&dyn SignInStart>, program: &Path, on: bool) -> Result<()> {
     let file = paths.settings_file();
-    let mut settings = Settings::load(&file)?;
-    if settings.start_with_system != on {
-        settings.start_with_system = on;
+    if Settings::load(&file)?.start_with_system != on {
         std::fs::create_dir_all(paths.data()).context("The data folder cannot be used")?;
-        settings.save(&file)?;
+        Settings::change_soon(&file, |s| s.start_with_system = on)?;
     }
     if let Some(system) = system {
         bring_in_step(system, &command_line(program), on, on)?;

@@ -1,8 +1,9 @@
 //! A video recording.
-use super::{files::settle, notice, Every, Tell, BEAT};
+use super::{ask_for, files::settle, notice, Every, Tell, BEAT};
 use crate::{film::Plain, fit::Fit, recording::Recording, sources::Sources, Devices};
 use anyhow::{Context, Result};
 use spyglass_core::{
+    ai::Queue,
     files,
     inbox::{Inbox, Kind, NewEntry},
     recording::{Job, Report, Request},
@@ -58,11 +59,13 @@ impl Studio<'_> {
                 .fast_film(self.job, sound)
                 .context("No way on the graphics card")?,
             Way::Memory { hardware } => {
-                let pictures = self.devices.pictures(self.job.area)?;
+                let pictures = self.devices.pictures(self.job)?;
                 let (width, height) = pictures.size();
-                let size = Fit::of(width, height).size;
-                let file = self.devices.video_file(self.job, size, sound, hardware)?;
-                Ok(Box::new(Plain::new(pictures, file)))
+                let fit = Fit::within(width, height, self.job.options.size);
+                let file = self
+                    .devices
+                    .video_file(self.job, fit.size, sound, hardware)?;
+                Ok(Box::new(Plain::new(pictures, fit, file)))
             }
         }
     }
@@ -78,6 +81,13 @@ impl Studio<'_> {
             }
             ways = rest;
         }
+    }
+
+    /// What is missing of the sound and the webcam.
+    fn missing(&self, recording: &Recording) -> Option<String> {
+        let all = [self.devices.webcam_trouble(), recording.missing()];
+        let all: Vec<_> = all.into_iter().flatten().collect();
+        (!all.is_empty()).then(|| all.join(". "))
     }
 
     fn sources(&self) -> Sources {
@@ -98,7 +108,8 @@ impl Studio<'_> {
             };
             let sounds = sources.take().unwrap_or_else(|| self.sources());
             let wait = || thread::sleep(Duration::from_millis(5));
-            match Recording::start(self.clock.clone(), film, sounds, wait) {
+            let fps = self.job.options.frame_rate;
+            match Recording::start_at(fps, self.clock.clone(), film, sounds, wait) {
                 Ok(recording) => return Ok((recording, way, rest)),
                 Err(e) if rest.is_empty() => return Err(e),
                 Err(e) => eprintln!("Recording another way: {e:#}"),
@@ -149,6 +160,9 @@ pub(crate) fn video(
     fs::create_dir_all(&job.folder).context("The folder for videos cannot be made")?;
     let system = devices.sounds()?;
     let clock = devices.clock();
+    if job.options.webcam.on {
+        devices.open_webcam(&job.options.webcam);
+    }
     let ways: &[Way] = match job.processor_only {
         true => &PROCESSOR,
         false => &WAYS,
@@ -176,8 +190,11 @@ pub(crate) fn video(
         }
         (ready, sources) = (Some(prepared), Some(heard));
     }
+    // Heavy work in the background waits while this is held.
+    let ai = job.inbox.parent().map(|data| Queue::new(data.join("ai")));
+    let busy = ai.and_then(|queue| queue.mark_recording());
     let (mut recording, mut way, mut rest) = studio.begin(ready, ways, sources)?;
-    let mut said = recording.missing();
+    let mut said = studio.missing(&recording);
     tell(&Report::Started {
         notice: said.clone(),
     });
@@ -201,7 +218,11 @@ pub(crate) fn video(
                 return Ok(Report::Discarded);
             }
             Ok(
-                Request::Start(_) | Request::StartAudio(_) | Request::Listen { .. } | Request::Go,
+                Request::Start(_)
+                | Request::StartAudio(_)
+                | Request::Listen { .. }
+                | Request::Cameras
+                | Request::Go,
             )
             | Err(TryRecvError::Empty) => {}
         }
@@ -214,7 +235,7 @@ pub(crate) fn video(
             drop(recording);
             (recording, way, rest) = studio.begin(None, rest, None)?;
         }
-        notice(&mut said, recording.missing(), tell);
+        notice(&mut said, studio.missing(&recording), tell);
         if beat.due() {
             tell(&Report::Time { ms: recording.ms() });
         }
@@ -244,6 +265,10 @@ pub(crate) fn video(
     };
     if let Err(e) = Inbox::new(&job.inbox).leave(&entry) {
         eprintln!("The video could not be added to the history: {e}");
+    }
+    drop(busy);
+    if let Some(transcript) = &job.transcript {
+        ask_for(transcript, &path, Vec::new(), job.time_ms, &job.app);
     }
     Ok(Report::Saved {
         path,

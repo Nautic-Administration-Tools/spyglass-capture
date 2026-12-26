@@ -18,7 +18,7 @@ use spyglass_platform::Monitor;
 use spyglass_ui_model::{
     backend::NativeWindows,
     fade::Fade,
-    flow::{work::sentence, Effect, Event, Frozen, Phase, COUNTDOWN_SECONDS},
+    flow::{work::sentence, Effect, Event, Frozen, Phase},
     selection::{Mode, Outcome},
 };
 use std::{
@@ -90,7 +90,7 @@ impl App {
         }
         let video = matches!(self.session.flow.phase, Phase::CountingVideo(_));
         let seconds = match video {
-            true => COUNTDOWN_SECONDS,
+            true => self.session.flow.video.countdown,
             false => self.settings().advanced.delay_seconds.clamp(1, 60),
         };
         let made = self
@@ -501,12 +501,14 @@ impl App {
         let pins = self.pins.iter().map(|p| &p.screen);
         let recording = self.recording.iter().map(|r| &r.screen);
         let audio = self.audio_bar.iter().map(|b| &b.screen);
+        let setup = self.video_setup.iter().map(|v| &v.screen);
         (self.screens.iter().chain(&self.next_screens.1))
             .chain(
                 panel
                     .chain(countdown)
                     .chain(recording)
                     .chain(audio)
+                    .chain(setup)
                     .chain(pins),
             )
             .find(|s| s.window.id() == id)
@@ -538,6 +540,10 @@ impl App {
         {
             return Some(Place::Audio);
         }
+        let setup = self.video_setup.as_ref();
+        if setup.is_some_and(|v| same(&v.screen.window)) {
+            return Some(Place::VideoSetup);
+        }
         self.pins
             .iter()
             .position(|p| same(&p.screen.window))
@@ -552,6 +558,7 @@ pub(super) enum Place {
     Countdown,
     Recording,
     Audio,
+    VideoSetup,
     Pin(usize),
 }
 
@@ -590,6 +597,18 @@ pub(super) fn reveal_hidden(native: Option<&dyn NativeWindows>, screen: &mut Scr
         }
     }
     reveal(native, screen, false);
+}
+
+/// Shows the window before a video: with the keyboard, and left out of screen captures.
+pub(super) fn reveal_focused(native: Option<&dyn NativeWindows>, screen: &mut Screen) {
+    dress(native, screen, true);
+    if let (Some(native), Some(handle)) = (native, screen.handle()) {
+        if let Err(e) = native.exclude_from_capture(handle) {
+            log::failed("Leaving the video window out of captures", format!("{e:#}"));
+        }
+    }
+    reveal(native, screen, true);
+    screen.window.focus_window();
 }
 
 /// Tells the toolkit that a window is visible, which also gives it the keyboard when wanted. After

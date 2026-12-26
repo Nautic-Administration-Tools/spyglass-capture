@@ -17,16 +17,23 @@ use std::{
 
 /// Below this width the properties open with a button.
 const NARROW: f32 = 900.0;
+/// Then there is no side bar, and a button opens the properties.
+pub fn is_narrow(ctx: &Context) -> bool {
+    ctx.content_rect().width() < NARROW
+}
+
 const PROPERTIES: f32 = 240.0;
 /// How long "Copied" and similar messages stay.
 const NOTICE: f64 = 4.0;
 
-/// What the host must do. Render [`Editor::document`] on a job for the first four.
+/// What the host must do. Render [`Editor::document`] on a job for the first five.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EditorAction {
     /// Put the finished picture on the clipboard.
     Copy,
     SaveAs,
+    /// Put the finished picture in the place of the capture.
+    Overwrite,
     Share,
     /// Keep the finished picture on top of other windows.
     Pin,
@@ -46,6 +53,7 @@ pub enum EditorAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Offers {
     pub save_as: bool,
+    pub overwrite: bool,
     pub share: bool,
     pub pin: bool,
 }
@@ -54,6 +62,7 @@ impl Default for Offers {
     fn default() -> Self {
         Self {
             save_as: true,
+            overwrite: true,
             share: true,
             pin: true,
         }
@@ -111,6 +120,15 @@ pub struct Editor {
     pub(crate) lead: Vec<HostButton>,
     /// The properties in a window that is too narrow to show them by itself.
     pub(crate) properties_open: bool,
+    /// A panel of the host stands in the place of the properties.
+    pub(crate) beside: bool,
+    /// A panel of the host that shares its place with the properties, as a tab: which button of
+    /// the host it is, and its name.
+    pub(crate) tab: Option<(usize, &'static str)>,
+    /// The tool and the shape at the end of the last pass.
+    chosen: (Tool, Option<u64>),
+    /// The user chose something that has properties, and the host did not hear of it yet.
+    pub(crate) wants_properties: bool,
 }
 
 impl Editor {
@@ -118,8 +136,10 @@ impl Editor {
     /// is only for display.
     pub fn open(original: Arc<Bitmap>, path: impl Into<PathBuf>, document: Document) -> Self {
         let path = path.into();
+        let session = Session::new(document, original.width(), original.height());
         Self {
-            session: Session::new(document, original.width(), original.height()),
+            chosen: (session.tool(), None),
+            session,
             canvas: Id::unique(("spyglass editor canvas", &path)),
             picture: Picture::new(original),
             view: View::default(),
@@ -136,6 +156,9 @@ impl Editor {
             pasted: false,
             lead: Vec::new(),
             properties_open: false,
+            beside: false,
+            tab: None,
+            wants_properties: false,
         }
     }
 
@@ -188,6 +211,31 @@ impl Editor {
         self.lead = lead;
     }
 
+    /// A panel of the host takes the place of the properties. They open again with their button.
+    pub fn set_beside(&mut self, beside: bool) {
+        if beside && !self.beside {
+            self.properties_open = false;
+            self.wants_properties = false;
+        }
+        self.beside = beside;
+    }
+
+    /// Shows a tab beside "Properties". A click on it is `EditorAction::Host` with this number.
+    pub fn set_tab(&mut self, tab: Option<(usize, &'static str)>) {
+        self.tab = tab;
+    }
+
+    /// True once after the user chose a drawing tool, a shape or the properties themselves, so
+    /// that the host can give the place back.
+    pub fn take_wants_properties(&mut self) -> bool {
+        std::mem::take(&mut self.wants_properties)
+    }
+
+    /// Whether the properties have to be opened with a button.
+    pub(crate) fn is_narrow(&self, ctx: &Context) -> bool {
+        self.beside && self.tab.is_none() || is_narrow(ctx)
+    }
+
     /// The host reports how saving goes.
     pub fn set_save_state(&mut self, state: SaveState) {
         // Without edits there is nothing to be proud of.
@@ -225,12 +273,12 @@ impl Editor {
                 .fill(tint(p.window))
                 .inner_margin(egui::Margin::symmetric(x, y))
         };
-        let narrow = ctx.content_rect().width() < NARROW;
+        let narrow = self.is_narrow(&ctx);
         let wide = self.is_wide(ui);
         egui::Panel::top("editor tools")
             .frame(bar(8, 4))
             .show(ui, |ui| self.tool_row(ui, wide, narrow));
-        if !narrow || self.properties_open {
+        if !narrow && !self.beside || self.properties_open {
             let width = PROPERTIES.min(ui.available_width() / 2.0);
             egui::Panel::right("editor properties")
                 .resizable(false)
@@ -248,6 +296,10 @@ impl Editor {
         if in_front {
             self.keep_focus(&ctx);
         }
+        let now = (self.session.tool(), self.session.selected().map(|a| a.id));
+        let before = std::mem::replace(&mut self.chosen, now);
+        let tool = now.0 != before.0 && now.0 != Tool::Select;
+        self.wants_properties |= tool || now.1.is_some() && now.1 != before.1;
         if let Some(document) = self.session.take_change() {
             self.save = SaveState::Saving;
             // Before Copy and the others, so the saved edits are never behind.
@@ -261,7 +313,7 @@ impl Editor {
         std::mem::take(&mut self.actions)
     }
 
-    /// For Copy, Save as, Share and Pin.
+    /// For Copy, Save as, Overwrite, Share and Pin.
     pub(crate) fn ask(&mut self, action: EditorAction) {
         self.session.finish_action();
         self.actions.push(action);

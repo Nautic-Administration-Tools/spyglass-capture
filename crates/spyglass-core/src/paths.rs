@@ -119,6 +119,10 @@ impl Paths {
     pub fn logs(&self) -> PathBuf {
         self.data.join("logs")
     }
+    /// Jobs, results and downloaded engines of the work on this computer. See `ai`.
+    pub fn ai(&self) -> PathBuf {
+        self.data.join("ai")
+    }
     /// Editable annotations, linked to their originals.
     pub fn edits(&self) -> PathBuf {
         self.data.join("edits")

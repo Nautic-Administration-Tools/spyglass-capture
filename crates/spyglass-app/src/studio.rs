@@ -13,7 +13,9 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui, ViewportCommand, ViewportId};
-use spyglass_core::{history::History, inbox::Inbox, library::Autosaver, log, paths::Paths};
+use spyglass_core::{
+    ai::ResultStore, history::History, inbox::Inbox, library::Autosaver, log, paths::Paths,
+};
 use spyglass_ui_model::{
     link::{self, Claim, First},
     studio::{View, STUDIO},
@@ -70,6 +72,7 @@ impl Request {
         let view = match View::parse(arguments)? {
             View::Edit(file) => View::Edit(full(file)),
             View::Share(file) => View::Share(full(file)),
+            View::Rules(folder) => View::Rules(folder.map(full)),
             view => view,
         };
         Ok(Self {
@@ -210,12 +213,17 @@ fn find_unfinished(
 /// Moves the notes of the resident into the history, so no captures wait for the history window.
 fn take_in_history(paths: &Paths) {
     let (file, inbox) = (paths.history_file(), Inbox::new(paths.inbox()));
+    let results = ResultStore::new(paths.ai());
     std::thread::spawn(move || {
-        if inbox.waiting().is_empty() {
+        if inbox.waiting().is_empty() && results.news().is_empty() {
             return;
         }
         // The notes stay in the inbox when this fails, so the next start tries again.
-        if let Err(e) = History::open(&file).and_then(|history| history.take_in(&inbox)) {
+        let taken = History::open(&file).and_then(|history| {
+            history.take_in(&inbox)?;
+            history.take_in_results(&results)
+        });
+        if let Err(e) = taken {
             log::failed("Taking new captures into the history", e);
         }
     });

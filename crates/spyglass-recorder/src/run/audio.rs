@@ -1,5 +1,5 @@
 //! An audio recording.
-use super::{files, notice, Every, Tell, BEAT, LEVELS};
+use super::{ask_for, files, notice, Every, Tell, BEAT, LEVELS};
 use crate::{
     audio::{AudioRecording, Single},
     sources::Sources,
@@ -7,15 +7,28 @@ use crate::{
 };
 use anyhow::{ensure, Context, Result};
 use spyglass_core::{
+    audio::AudioSource,
     files::{name_new, write_new},
     inbox::{Inbox, Kind, NewEntry},
-    recording::{place_separate, separate_stem, AudioJob, Report, Request},
+    recording::{place_sources, separate_stem, AudioJob, Report, Request},
 };
 use std::{
     fs,
     path::PathBuf,
     sync::mpsc::{Receiver, RecvTimeoutError},
 };
+
+/// The one program among the sources, which names the recording too.
+fn only_app(job: &AudioJob) -> &str {
+    let mut apps = job.sources.iter().filter_map(|s| match s {
+        AudioSource::App { name, .. } => Some(name.as_str()),
+        _ => None,
+    });
+    match (apps.next(), apps.next()) {
+        (Some(name), None) => name,
+        _ => "",
+    }
+}
 
 /// One file for each source, beside the temporary file. They move when the name is known.
 fn singles(job: &AudioJob, devices: &mut dyn Devices) -> Result<Vec<Single>> {
@@ -70,6 +83,7 @@ pub(crate) fn audio(
                 break None;
             }
             Ok(Request::Start(_) | Request::StartAudio(_) | Request::Listen { .. })
+            | Ok(Request::Cameras)
             | Ok(Request::Go)
             | Err(RecvTimeoutError::Timeout) => {}
         }
@@ -89,7 +103,6 @@ pub(crate) fn audio(
     if let Some(e) = &trouble {
         eprintln!("The recording stopped: {e:#}");
     }
-    let labels: Vec<String> = job.sources.iter().map(|s| s.label().to_string()).collect();
     let (ended, completed) = recording.finish();
     if discard {
         for path in ended.singles.iter().chain([&job.temporary]) {
@@ -102,19 +115,20 @@ pub(crate) fn audio(
     } else if let Err(e) = completed {
         eprintln!("{e:#}");
     }
-    save(job, ended.ms, ended.singles, labels)
+    save(job, ended.ms, ended.singles)
 }
 
-fn save(job: &AudioJob, ms: u64, singles: Vec<PathBuf>, labels: Vec<String>) -> Result<Report> {
+fn save(job: &AudioJob, ms: u64, singles: Vec<PathBuf>) -> Result<Report> {
     let all = singles.iter().map(PathBuf::as_path);
     files::settle(all.chain([job.temporary.as_path()]));
     let path = name_new(&job.temporary, &job.folder, &job.stem, "m4a")
         .with_context(|| format!("The recording is kept as {}", job.temporary.display()))?;
-    let labelled: Vec<_> = singles.into_iter().zip(labels).collect();
-    let separate = match labelled.is_empty() {
-        true => Vec::new(),
-        false => place_separate(&path, &labelled),
-    };
+    let sources = singles
+        .into_iter()
+        .zip(job.sources.iter().cloned())
+        .collect();
+    let sources = place_sources(&path, sources);
+    let separate = sources.iter().map(|(file, _)| file.clone()).collect();
     let entry = NewEntry {
         path: path.clone(),
         time_ms: job.time_ms,
@@ -123,6 +137,10 @@ fn save(job: &AudioJob, ms: u64, singles: Vec<PathBuf>, labels: Vec<String>) -> 
     };
     if let Err(e) = Inbox::new(&job.inbox).leave(&entry) {
         eprintln!("The recording could not be added to the history: {e}");
+    }
+    if let Some(transcript) = &job.transcript {
+        let app = only_app(job);
+        ask_for(transcript, &path, sources, job.time_ms, app);
     }
     Ok(Report::SavedAudio { path, ms, separate })
 }

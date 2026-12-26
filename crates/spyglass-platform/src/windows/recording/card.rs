@@ -2,10 +2,10 @@
 //! converts each one to NV12, BT.709 in the limited range, and the encoder reads it there.
 use super::{
     device::Gpu,
-    screen::{Capture, Source, Target},
+    screen::{with_inset, Capture, Source, Target},
     writer::{kind, pair, Writer},
 };
-use crate::recording::{Encoder, Film};
+use crate::recording::{Encoder, Film, Inset, Rate};
 use anyhow::{bail, Context, Result};
 use spyglass_core::Rect;
 use std::{mem::ManuallyDrop, path::Path};
@@ -36,7 +36,7 @@ pub struct Shape<'a> {
     /// The size of the video, even, and the part of it that shows the picture.
     pub size: (u32, u32),
     pub shown: (u32, u32),
-    pub fps: u32,
+    pub rate: Rate,
     pub sound: bool,
 }
 
@@ -64,12 +64,17 @@ impl CardFilm {
     pub fn of_area<'a>(
         area: Rect,
         cursor: bool,
+        inset: Option<&Inset>,
         fit: impl FnOnce((u32, u32)) -> Shape<'a>,
     ) -> Result<Self> {
         let gpu = Gpu::video()?;
         let capture = Capture::new(gpu.clone(), Target::Area(area), cursor)?;
         let shape = fit(capture.size());
-        Self::new(gpu, Box::new(capture), shape)
+        Self::new(
+            gpu.clone(),
+            with_inset(gpu, Box::new(capture), inset),
+            shape,
+        )
     }
 
     /// The content of one window and nothing else. For tests with a window of their own.
@@ -95,7 +100,7 @@ impl CardFilm {
         let device: ID3D11VideoDevice = gpu.device.cast()?;
         let video: ID3D11VideoContext = gpu.context.cast()?;
         let rate = DXGI_RATIONAL {
-            Numerator: shape.fps,
+            Numerator: shape.rate.fps,
             Denominator: 1,
         };
         let content = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
@@ -170,8 +175,8 @@ impl CardFilm {
             );
             processor
         };
-        let (manager, samples) = pool(&gpu, size, shape.fps)?;
-        let writer = Writer::on_card(shape.path, size, shape.fps, shape.sound, &manager)?;
+        let (manager, samples) = pool(&gpu, size, shape.rate.fps)?;
+        let writer = Writer::on_card(shape.path, size, shape.rate, shape.sound, &manager)?;
         // A software encoder would copy every picture back to memory. The other way is better then.
         if let Some((name, false)) = writer.encoder() {
             bail!("The graphics card has no encoder for this size, only {name}");

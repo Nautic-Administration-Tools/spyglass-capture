@@ -327,6 +327,28 @@ pub fn dialog<T>(
     heading: &str,
     content: impl FnOnce(&mut Ui) -> T,
 ) -> (T, bool) {
+    let content = |ui: &mut Ui, (): &mut ()| content(ui);
+    let (answer, _, closed) = dialog_with(
+        ctx,
+        name,
+        heading,
+        &mut (),
+        content,
+        None::<fn(&mut Ui, &mut ())>,
+    );
+    (answer, closed)
+}
+
+/// The same with buttons that stay in view, however low the window is: only what is above them
+/// scrolls. Both parts work on `state`.
+pub fn dialog_with<S, T, B>(
+    ctx: &Context,
+    name: &str,
+    heading: &str,
+    state: &mut S,
+    content: impl FnOnce(&mut Ui, &mut S) -> T,
+    buttons: Option<impl FnOnce(&mut Ui, &mut S) -> B>,
+) -> (T, Option<B>, bool) {
     let p = current(ctx);
     take_focus(ctx);
     let space = ctx.content_rect().size() - vec2(40.0, 40.0);
@@ -351,18 +373,79 @@ pub fn dialog<T>(
         }
         title(ui, heading);
         ui.add_space(4.0);
-        ScrollArea::vertical()
-            .max_height((space.y - 70.0).max(80.0))
-            .show(ui, |ui| {
-                let inner = content(ui);
-                // Room for the ring around the last button.
-                ui.add_space(3.0);
-                inner
-            })
-            .inner
+        // As high as the buttons were in the pass before.
+        let foot = Id::unique((name, "buttons", ctx.viewport_id()));
+        let low = buttons.is_some().then(|| ctx.data(|d| d.get_temp(foot)));
+        let low = low.map_or(0.0, |known| known.unwrap_or(34.0_f32));
+        let mut area = ScrollArea::vertical()
+            .max_height((space.y - 70.0 - low).max(if low > 0.0 { 36.0 } else { 80.0 }));
+        let wanted = Id::unique((name, "offset", ctx.viewport_id()));
+        if let Some(offset) = ctx.data_mut(|d| d.remove_temp::<f32>(wanted)) {
+            area = area.vertical_scroll_offset(offset);
+        }
+        let output = area.show(ui, |ui| {
+            let inner = content(ui, state);
+            // Room for the ring around the last button.
+            ui.add_space(3.0);
+            inner
+        });
+        let Some(buttons) = buttons else {
+            return (output.inner, None);
+        };
+        scroll_with_keys(ui, heading, &output, wanted);
+        let below = ui.scope(|ui| {
+            ui.add_space(6.0);
+            buttons(ui, state)
+        });
+        let height = below.response.rect.height() + ui.spacing().item_spacing.y;
+        if (height - low).abs() > 0.5 {
+            ctx.data_mut(|d| d.insert_temp(foot, height));
+            ctx.request_discard("the buttons of a question have another height");
+        }
+        (output.inner, Some(below.inner))
     });
     let closed = answer.should_close();
-    (answer.inner, closed)
+    (answer.inner.0, answer.inner.1, closed)
+}
+
+/// Text without a control in it cannot be reached with Tab, so when it does not fit it becomes a
+/// stop of its own, where the arrow keys scroll.
+/// `wanted` is where the next pass finds the new place.
+fn scroll_with_keys<T>(
+    ui: &mut Ui,
+    heading: &str,
+    area: &egui::scroll_area::ScrollAreaOutput<T>,
+    wanted: Id,
+) {
+    let hidden = area.content_size.y - area.inner_rect.height();
+    if hidden < 1.0 {
+        return;
+    }
+    let id = area.id.with("keys");
+    let response = ui.interact(area.inner_rect, id, Sense::FOCUSABLE);
+    let name = format!("{heading}, scroll with the arrow keys");
+    response.widget_info(|| WidgetInfo::labeled(Role::ScrollView, true, &name));
+    if !response.has_focus() {
+        return;
+    }
+    super::widgets::focus_ring(ui, area.inner_rect, current(ui.ctx()));
+    let filter = egui::EventFilter {
+        vertical_arrows: true,
+        ..Default::default()
+    };
+    ui.memory_mut(|m| m.set_focus_lock_filter(id, filter));
+    let pressed = |key| ui.input(|i| i.key_pressed(key));
+    let page = area.inner_rect.height();
+    let by = match () {
+        _ if pressed(egui::Key::ArrowDown) => 40.0,
+        _ if pressed(egui::Key::ArrowUp) => -40.0,
+        _ if pressed(egui::Key::PageDown) => page,
+        _ if pressed(egui::Key::PageUp) => -page,
+        _ => return,
+    };
+    let offset = (area.state.clamped_offset().y + by).clamp(0.0, hidden);
+    ui.data_mut(|d| d.insert_temp(wanted, offset));
+    ui.ctx().request_repaint();
 }
 
 /// A bar for work that takes a while. Without a percentage it only moves.

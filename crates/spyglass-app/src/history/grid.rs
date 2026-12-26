@@ -1,23 +1,28 @@
 //! The grid of captures. It draws only the rows on screen, so 10,000 captures cost no more.
-use super::{dates, details, thumbs::Thumb, Act, HistoryPage};
+use super::{
+    dates, details,
+    groups::{GroupBy, Layout, Section},
+    thumbs::Thumb,
+    Act, HistoryPage,
+};
 use crate::{
     services::Services,
     theme::{
-        self, color, icons, semibold,
+        self, color, controls, icons, semibold,
         widgets::{chosen_mark, show_focus},
         RADIUS,
     },
 };
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, CornerRadius, EventFilter, FontId, Id, Key, Modifiers, Rect,
-    Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo,
 };
 use spyglass_core::history::{Entry, Kind};
 use spyglass_ui_model::{icons::Icon, palette::Palette};
 use std::sync::Arc;
 
-const TILE: Vec2 = vec2(186.0, 158.0);
-const GAP: f32 = 8.0;
+pub(super) const TILE: Vec2 = vec2(186.0, 158.0);
+pub(super) const GAP: f32 = 8.0;
 const CAPTION: f32 = 40.0;
 
 /// Where the view is, and what the keyboard does to it.
@@ -26,7 +31,6 @@ pub struct Grid {
     pub has_focus: bool,
     offset: f32,
     height: f32,
-    columns: usize,
     scroll_to: Option<f32>,
     /// Gets the keyboard when it is drawn next.
     focus: Option<usize>,
@@ -42,29 +46,34 @@ impl Grid {
     }
 
     /// Scrolls as little as possible.
-    fn reveal(&mut self, index: usize) {
-        let row = (index / self.columns.max(1)) as f32;
-        let top = row * (TILE.y + GAP);
+    fn reveal(&mut self, layout: &Layout, index: usize) {
+        let (heading, top) = layout.place_of(index);
         let bottom = top + TILE.y;
-        if top < self.offset {
-            self.scroll_to = Some(top);
+        if heading < self.offset {
+            self.scroll_to = Some(heading);
         } else if bottom > self.offset + self.height {
             self.scroll_to = Some(bottom - self.height);
         }
     }
 
     /// The place that a key leads to.
-    fn step(&self, ctx: &egui::Context, from: usize, total: usize) -> Option<usize> {
-        let columns = self.columns.max(1);
+    fn step(&self, ctx: &egui::Context, layout: &Layout, from: usize) -> Option<usize> {
+        let total = layout.total();
+        let from = from.min(total.saturating_sub(1));
         let rows = ((self.height / (TILE.y + GAP)) as usize).max(1);
-        let pressed = |key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+        // Shift is allowed as well. With Ctrl the choice stays as it is.
+        let pressed = |key| {
+            ctx.input_mut(|i| {
+                i.consume_key(Modifiers::NONE, key) || i.consume_key(Modifiers::COMMAND, key)
+            })
+        };
         let to = match () {
             _ if pressed(Key::ArrowLeft) => from.saturating_sub(1),
             _ if pressed(Key::ArrowRight) => from + 1,
-            _ if pressed(Key::ArrowUp) => from.checked_sub(columns).unwrap_or(from),
-            _ if pressed(Key::ArrowDown) => from + columns,
-            _ if pressed(Key::PageUp) => from.saturating_sub(columns * rows),
-            _ if pressed(Key::PageDown) => from + columns * rows,
+            _ if pressed(Key::ArrowUp) => layout.up(from),
+            _ if pressed(Key::ArrowDown) => layout.down(from),
+            _ if pressed(Key::PageUp) => (0..rows).fold(from, |at, _| layout.up(at)),
+            _ if pressed(Key::PageDown) => (0..rows).fold(from, |at, _| layout.down(at)),
             _ if pressed(Key::Home) => 0,
             _ if pressed(Key::End) => total,
             _ => return None,
@@ -83,17 +92,44 @@ impl HistoryPage {
         let width = ui.available_width() - 10.0;
         let columns = (((width + GAP) / (TILE.x + GAP)) as usize).max(1);
         let tile = (width - GAP * (columns - 1) as f32) / columns as f32;
-        self.grid.columns = columns;
+        let sections = match (self.group, &self.sections) {
+            (GroupBy::Nothing, _) => vec![Section {
+                name: String::new(),
+                count: total,
+            }],
+            (_, Some(sections)) => sections.clone(),
+            (_, None) => {
+                controls::muted(ui, "Opening the history...");
+                self.need(0..1, services);
+                return None;
+            }
+        };
+        let layout = Layout::new(&sections, columns);
+        let total = layout.total();
         self.grid.height = ui.available_height();
         if self.grid.has_focus && self.deleting.is_none() {
             let from = self.selected.map_or(0, |(index, _)| index);
-            if let Some(to) = self.grid.step(ui.ctx(), from, total) {
-                self.grid.reveal(to);
+            if let Some(to) = self.grid.step(ui.ctx(), &layout, from) {
+                let held = ui.input(|i| i.modifiers);
+                if held.shift {
+                    self.mark_range(to);
+                } else {
+                    self.reading.anchor = self.entry(to).map(|e| (to, e.id));
+                    if !held.command {
+                        self.reading.marked.clear();
+                    }
+                }
+                self.grid.reveal(&layout, to);
                 self.grid.focus = Some(to);
+            }
+            let several = self.reading.marked.len() > 1;
+            if several && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                self.choose_none();
             }
         }
         if std::mem::take(&mut self.grid.focus_selected) {
-            self.grid.focus = self.selected.map(|(index, _)| index.min(total - 1));
+            let last = total.saturating_sub(1);
+            self.grid.focus = self.selected.map(|(index, _)| index.min(last));
         }
 
         let mut area = ScrollArea::vertical()
@@ -105,24 +141,32 @@ impl HistoryPage {
         ui.spacing_mut().item_spacing = Vec2::splat(GAP);
         let mut act = None;
         let mut has_focus = false;
-        let rows = total.div_ceil(columns);
-        let output = area.show_rows(ui, TILE.y, rows, |ui, rows| {
-            let places = rows.start * columns..(rows.end * columns).min(total);
-            self.need(places.clone(), services);
-            for row in rows {
-                ui.horizontal(|ui| {
-                    let end = ((row + 1) * columns).min(total);
-                    for index in row * columns..end {
-                        let (rect, _) = ui.allocate_exact_size(vec2(tile, TILE.y), Sense::hover());
-                        let Some(entry) = self.entry(index).cloned() else {
-                            empty_tile(ui, rect);
-                            continue;
-                        };
-                        let place = Place { index, total };
-                        let clicked = self.tile(ui, services, rect, &entry, place, &mut has_focus);
-                        act = clicked.or(act);
-                    }
+        let output = area.show_viewport(ui, |ui, view| {
+            ui.set_height(layout.height());
+            let origin = ui.max_rect().min;
+            let shown = layout.shown(view.min.y, view.max.y);
+            if let (Some(first), Some(last)) = (shown.rows.first(), shown.rows.last()) {
+                self.need(first.places.start..last.places.end, services);
+            }
+            for (name, y) in shown.headings {
+                let at = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, TILE.y));
+                ui.scope_builder(UiBuilder::new().max_rect(at), |ui| {
+                    controls::heading(ui, name);
                 });
+            }
+            for row in shown.rows {
+                let start = row.places.start;
+                for index in row.places {
+                    let x = (index - start) as f32 * (tile + GAP);
+                    let rect = Rect::from_min_size(origin + vec2(x, row.y), vec2(tile, TILE.y));
+                    let Some(entry) = self.entry(index).cloned() else {
+                        empty_tile(ui, rect);
+                        continue;
+                    };
+                    let place = Place { index, total };
+                    let clicked = self.tile(ui, services, rect, &entry, place, &mut has_focus);
+                    act = clicked.or(act);
+                }
             }
         });
         self.grid.offset = output.state.clamped_offset().y;
@@ -151,7 +195,11 @@ impl HistoryPage {
             self.grid.focus = None;
             response.request_focus();
         }
-        let is_selected = self.selected.is_some_and(|(_, chosen)| chosen == entry.id);
+        let is_marked = self.reading.marked.contains_key(&entry.id);
+        let is_selected = match self.reading.marked.len() {
+            0 | 1 => self.selected.is_some_and(|(_, chosen)| chosen == entry.id),
+            _ => is_marked,
+        };
         let thumbs = &mut self.helpers.as_mut()?.thumbs;
         let thumb = thumbs.get(entry.id, &entry.path);
         let when = dates::text(entry.time_ms, (services.now_ms)(), services.local_minutes);
@@ -160,6 +208,9 @@ impl HistoryPage {
             let mut spoken = format!("{name}, {when}");
             if entry.pinned {
                 spoken += ", favourite";
+            }
+            if entry.read.as_ref().is_some_and(|r| r.check) {
+                spoken += ", to check";
             }
             match thumb {
                 Thumb::Missing => spoken += ", file not found",
@@ -184,6 +235,19 @@ impl HistoryPage {
         if response.clicked() || response.secondary_clicked() {
             response.request_focus();
         }
+        if response.clicked() {
+            let held = ui.input(|i| i.modifiers);
+            let before = self.selected_entry().cloned();
+            if held.command {
+                self.toggle(before, entry);
+                self.reading.anchor = Some((place.index, entry.id));
+            } else if held.shift {
+                self.mark_range(place.index);
+            } else {
+                self.reading.marked.clear();
+                self.reading.anchor = Some((place.index, entry.id));
+            }
+        }
         if focused || response.clicked() || response.secondary_clicked() {
             self.selected = Some((place.index, entry.id));
         }
@@ -205,7 +269,8 @@ impl HistoryPage {
         let edited = matches!(thumb, Thumb::Edited(_));
         response.context_menu(|ui| {
             ui.set_min_width(170.0);
-            act = details::menu(ui, entry, missing, edited);
+            let renamed = self.is_renamed(entry.id);
+            act = details::menu(ui, entry, missing, edited, renamed);
         });
         if response.double_clicked() && !missing {
             act = Some(Act::Edit);
@@ -250,6 +315,7 @@ impl Tile<'_> {
         match self.kind {
             Kind::Video if !matches!(thumb, Thumb::Missing) => paint_play(ui, picture, p),
             Kind::Audio if !matches!(thumb, Thumb::Missing) => paint_audio(ui, picture, p),
+            Kind::Document if !matches!(thumb, Thumb::Missing) => paint_document(ui, picture, p),
             _ => paint_thumb(ui, picture, thumb, p),
         }
 
@@ -269,6 +335,32 @@ impl Tile<'_> {
             painter.rect(badge, RADIUS, color(p.window), line, StrokeKind::Inside);
             icons::paint(&painter, badge.shrink(4.0), Icon::Pin, p);
         }
+    }
+}
+
+/// A sheet with lines, for a PDF or another document.
+pub(super) fn paint_document(ui: &Ui, area: Rect, p: &Palette) {
+    let painter = ui.painter_at(area);
+    painter.rect_filled(area, CornerRadius::same(3), color(p.base));
+    let height = (area.height() * 0.72).min(70.0);
+    let sheet = Rect::from_center_size(area.center(), vec2(height * 0.74, height));
+    let line = Stroke::new(1.0, color(p.edge()));
+    painter.rect(sheet, 2.0, color(p.window), line, StrokeKind::Inside);
+    for i in 0..5 {
+        let y = sheet.top() + height * (0.2 + 0.15 * i as f32);
+        let end = sheet.right() - if i == 4 { height * 0.3 } else { height * 0.12 };
+        let from = sheet.left() + height * 0.12;
+        painter.hline(from..=end, y, Stroke::new(1.5, color(p.muted)));
+    }
+}
+
+/// The large mark of a video or sound recording, which has no picture to show.
+pub fn paint_mark(ui: &Ui, area: Rect, kind: Kind) {
+    let p = theme::current(ui.ctx());
+    match kind {
+        Kind::Document => paint_document(ui, area, p),
+        Kind::Audio => paint_audio(ui, area, p),
+        _ => paint_play(ui, area, p),
     }
 }
 

@@ -11,9 +11,9 @@ path = "src/main.rs"
 
 # Render, platform and share are for the editor, settings and sharing windows.
 [dependencies]
-spyglass-core = { workspace = true, features = ["history"] }
+spyglass-core = { workspace = true, features = ["history", "rules"] }
 spyglass-render.workspace = true
-spyglass-platform.workspace = true
+spyglass-platform = { workspace = true, features = ["sound"] }
 spyglass-share.workspace = true
 spyglass-ui-model = { path = "../spyglass-ui-model" }
 spyglass-editor = { path = "../spyglass-editor" }
