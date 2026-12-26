@@ -1,6 +1,7 @@
 //! The open windows. Each one repaints by itself; only opening and closing goes through here.
 use super::{home_page::HomePage, workspace::Workspace};
 use crate::{
+    about::AboutPage,
     ai::{rules::RulesPage, work::WorkPage},
     audio::AudioPage,
     history::HistoryPage,
@@ -69,6 +70,7 @@ pub fn page(view: View) -> Box<dyn Page> {
         View::Editor => Box::new(Workspace::empty()),
         View::History => Box::new(HistoryPage::default()),
         View::Settings => Box::new(SettingsPage::default()),
+        View::About => Box::new(AboutPage::default()),
         View::Audio => Box::new(AudioPage::default()),
         View::Work => Box::new(WorkPage::default()),
         View::Rules(folder) => Box::new(RulesPage::new(folder)),

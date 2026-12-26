@@ -18,6 +18,7 @@ use spyglass_platform::Monitor;
 use spyglass_ui_model::{
     backend::NativeWindows,
     fade::Fade,
+    flow::panel_state::PanelAction,
     flow::{work::sentence, Effect, Event, Frozen, Phase},
     selection::{Mode, Outcome},
 };
@@ -362,6 +363,7 @@ impl App {
             return Ok(());
         };
         let shows = flow.panel_shows;
+        let closes_after = state.closes_after;
         let area = state.capture().map(|c| c.area);
         let palette = self.palette();
         let available = self.session.available;
@@ -393,7 +395,6 @@ impl App {
 
         let is_new = self.panel.is_none();
         if is_new {
-            let seconds = u64::from(self.settings().advanced.panel_seconds);
             // `with_active(false)`: the panel appears without taking the keyboard.
             let look = floating(attributes("Spyglass panel", place)).with_active(false);
             let screen = Screen::new(event_loop, look, &self.proxy, place)?;
@@ -401,8 +402,9 @@ impl App {
                 screen,
                 controls: Vec::new(),
                 attention,
-                fade: Fade::new(now, Duration::from_secs(seconds)),
-                shows,
+                // Set below, as for every new content.
+                fade: Fade::new(now, Duration::ZERO),
+                shows: shows.wrapping_sub(1),
                 scale: monitor.scale,
                 hovered: false,
                 pressed: None,
@@ -414,6 +416,9 @@ impl App {
         let Some(panel) = &mut self.panel else {
             return Ok(());
         };
+        let visible = closes_after.unwrap_or_else(|| {
+            Duration::from_secs(u64::from(self.session.settings.advanced.panel_seconds))
+        });
         panel.fonts = Some(fonts);
         panel.controls = picture.controls;
         panel.scale = monitor.scale;
@@ -430,7 +435,7 @@ impl App {
         })?;
         if panel.shows != shows {
             panel.shows = shows;
-            panel.fade.restart(now);
+            panel.fade = Fade::new(now, visible);
         }
         let (controls, focus, scale) = (&panel.controls, panel.attention.focus, panel.scale);
         panel
@@ -460,7 +465,8 @@ impl App {
             (Some(opacity), None) if opacity >= 1.0 => {}
             // Without help from the system a window cannot fade, so it closes at once.
             _ => {
-                self.session.handle(Event::PanelClosed);
+                // As if closed by the user, so a notice does not come back.
+                self.session.panel_action(PanelAction::Close);
                 self.panel = None;
                 // The end of an audio recording may have waited for this panel to go.
                 self.panel_is_stale |= self.session.flow.panel_visible;

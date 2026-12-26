@@ -44,6 +44,10 @@ impl HistoryPage {
             changed |= dropdown(ui, "Group by", 110.0, &mut group, &groups);
             self.group = group;
             changed |= self.facet_filters(ui);
+            let old = Action::new(Icon::Delete, "Clean up old...").look(Look::Quiet);
+            if old.show(ui).clicked() {
+                self.delete_older();
+            }
         });
         if changed {
             self.search();

@@ -14,6 +14,7 @@ pub mod read;
 mod scan;
 mod speech;
 mod steps;
+mod tidy;
 mod vision;
 mod work;
 
@@ -24,6 +25,7 @@ const HELP: &str = "spyglass-ai work                      do what waits in the q
 spyglass-ai scan FOLDER...            look for new files in folders with rules
 spyglass-ai add WHAT FILE...          WHAT is text, describe, transcribe or all; with --beside the
                                       text also comes beside the file (--beside=md, json or xml)
+spyglass-ai tidy                      clear the history of captures whose files were deleted
 spyglass-ai online status             whether the online service can be used
 spyglass-ai mcp                       serve an AI assistant over standard input and output
 spyglass-ai mcp-setup PROGRAM         add Spyglass to claude-code, claude-desktop or codex, or print
@@ -45,6 +47,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         "work" => Paths::find().and_then(|paths| work::serve(&paths)),
         "scan" => Paths::find().and_then(|paths| scan::run(&paths, rest)),
         "add" => Paths::find().and_then(|paths| add::run(&paths, rest)),
+        spyglass_core::ai::TIDY => Paths::find().and_then(|paths| tidy::run(&paths)),
         "online" => online::command(rest.first().and_then(|a| a.to_str()).unwrap_or_default()),
         _ => {
             print!("{HELP}");

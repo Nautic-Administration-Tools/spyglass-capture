@@ -245,7 +245,8 @@ impl Session {
         }
     }
 
-    /// Puts the oldest notice in the panel, when the panel is free. It stays until it is closed, and
+    /// Puts the oldest notice in the panel, when the panel is free. It stays until it is closed or, for
+    /// good news, its time is over, and
     /// comes back when a capture took its place.
     pub(super) fn show_ai_notice(&mut self) {
         let Some(notice) = self.ai.notices.front() else {

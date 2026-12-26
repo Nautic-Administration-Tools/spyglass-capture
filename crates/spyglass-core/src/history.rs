@@ -1,10 +1,12 @@
 //! The list of captures, in a SQLite database. The files themselves stay where they are.
 mod read;
+mod remove;
 mod schema;
 
 pub use crate::inbox::{Kind, NewEntry};
 use crate::{files, registry::Problem};
 pub use read::Read;
+pub use remove::{is_gone, Old};
 use rusqlite::{params, params_from_iter, types::Value, Connection, ErrorCode, OpenFlags, Row};
 use std::{
     fmt, fs, io,
@@ -200,6 +202,9 @@ impl History {
         let mut db = Connection::open_with_flags(path, flags).map_err(fail)?;
         db.busy_timeout(Duration::from_secs(5)).map_err(fail)?;
         schema::prepare(&mut db, path, is_new, migrations)?;
+        // What was read from a deleted capture must not stay in free pages of the file.
+        db.pragma_update(None, "secure_delete", true)
+            .map_err(fail)?;
         Ok(Self {
             db,
             path: path.to_path_buf(),

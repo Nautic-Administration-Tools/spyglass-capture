@@ -6,6 +6,7 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 
+use crate::about::TIPS;
 use crate::{
     ai::parts::PartsList,
     page::{Leave, Notice, Page, Wish},
@@ -34,7 +35,6 @@ use std::{path::PathBuf, sync::Arc};
 const SIZE: Vec2 = vec2(720.0, 640.0);
 /// Wait this long after the last change before writing the file.
 const PAUSE: f64 = 0.3;
-const TIPS: &str = "https://ko-fi.com/mimocode";
 
 /// These are in the settings file, but no program acts on them yet. A control that does nothing
 /// would be a lie, so they are left out.

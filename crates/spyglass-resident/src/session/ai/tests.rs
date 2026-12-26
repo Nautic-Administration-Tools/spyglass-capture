@@ -117,7 +117,7 @@ fn picture(s: &Session, name: &str) {
 }
 
 #[test]
-fn a_finished_transcript_is_told_until_it_is_closed_and_its_name_can_be_undone() {
+fn a_finished_transcript_is_told_for_a_while_and_its_name_can_be_undone() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = session(dir.path());
     s.use_ai();
@@ -138,7 +138,9 @@ fn a_finished_transcript_is_told_until_it_is_closed_and_its_name_can_be_undone()
         "Now named “2026-12-26 04.39 Planning of berth 4.m4a”."
     );
     assert_eq!(buttons, ["Open", "Copy text", "Undo name"]);
-    assert!(s.flow.panel.as_ref().unwrap().stays());
+    let panel = s.flow.panel.as_ref().unwrap();
+    assert_eq!(panel.closes_after, Some(std::time::Duration::from_secs(30)));
+    assert!(!panel.stays());
     picture(&s, "ready");
 
     press(&mut s, "Copy text");

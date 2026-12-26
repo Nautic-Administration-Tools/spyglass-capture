@@ -1,6 +1,9 @@
 //! The sentences and buttons of each notice.
 use spyglass_ui_model::{flow::panel_state::PanelState, icons::Icon, studio::View};
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
+
+/// How long a notice about a file that is done stays.
+const DONE_SHOWS: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -145,6 +148,8 @@ impl Notice {
         let mut state = PanelState::notice(&title, body);
         let failed = self.items.iter().any(|i| i.failed);
         state.good = !failed && self.kind != Kind::NeedModel;
+        // Good news goes by itself. What failed or needs an answer stays.
+        state.closes_after = state.good.then_some(DONE_SHOWS);
         let button = |b: Button| match b {
             Button::Edit | Button::Open(_) => (Icon::Edit, "Open"),
             Button::ShowInFolder => (Icon::ShowInFolder, "Show in folder"),

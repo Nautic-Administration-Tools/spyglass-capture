@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**Built on 26 December 2026, not released, not committed, not tried live:** deleting from the history also deletes what was read; several captures can be deleted at once, and all older than a number of months; `spyglass-ai tidy` clears every two weeks what was deleted outside Spyglass; an About page with the changelog and a link for coffee, opened by **Coffee** in the editor. Ko-fi has no way for programs to post, so a post is written by hand with each release.
+
 **Version 0.4.1-alpha was released on 26 December 2026**, unsigned. It holds everything below that says "not tried live".
 
 **Added just before the release:** a tip link to https://ko-fi.com/mimocode in the settings, the README and `.github/FUNDING.yml`; a **Settings** button in the editor; and **Read the captures I already have** under **Text and AI**, which queues the unread files of the capture folder as background work on this computer only. Tested offscreen, not tried live. Videos get a transcript only, no description or tags.

@@ -111,6 +111,10 @@ impl Paths {
     pub fn memory_file(&self) -> PathBuf {
         self.data.join("memory.json")
     }
+    /// See `tidy::Tidy`.
+    pub fn tidy_file(&self) -> PathBuf {
+        self.data.join("tidy.json")
+    }
     /// Notes about new captures, waiting for the studio.
     pub fn inbox(&self) -> PathBuf {
         self.data.join("inbox")

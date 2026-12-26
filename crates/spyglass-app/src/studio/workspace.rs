@@ -39,7 +39,8 @@ const OPEN: usize = 1;
 const CAPTURE: usize = 2;
 const SETTINGS: usize = 3;
 /// The last one, and only beside a picture.
-const TEXT: usize = 4;
+const ABOUT: usize = 4;
+const TEXT: usize = 5;
 
 /// A capture that is wanted, and what to say about it.
 #[derive(Clone)]
@@ -338,6 +339,7 @@ impl Workspace {
             OPEN => self.choose(ctx, services),
             CAPTURE => self.capture(ctx, services),
             SETTINGS => wishes.push(Wish::Open(View::Settings)),
+            ABOUT => wishes.push(Wish::Open(View::About)),
             TEXT => self.side.text_open = !self.side.text_open,
             _ => {}
         }

@@ -1,4 +1,5 @@
 //! The history window: every capture, with one search box.
+mod bulk;
 mod dates;
 mod delete;
 mod details;
@@ -59,6 +60,11 @@ enum Done {
     Said(&'static str),
     Found(i64, PathBuf),
     Recycled,
+    /// Many were deleted. `kept` could not go to the recycle bin and are still there.
+    Bulk {
+        removed: usize,
+        kept: usize,
+    },
     /// The recycle bin does not take this file, for this reason.
     NoBin(Box<Entry>, String),
     /// The earlier name is back.
@@ -90,6 +96,7 @@ pub struct HistoryPage {
     selected: Option<(usize, i64)>,
     grid: grid::Grid,
     deleting: Option<Deleting>,
+    bulk: Option<bulk::Bulk>,
     work: Work<Done>,
     /// Files on their way to the recycle bin. Each one must also leave the list.
     recycling: Vec<Work<Done>>,
@@ -232,6 +239,18 @@ impl HistoryPage {
                     self.reload();
                     self.notice.set("The capture is in the recycle bin.");
                 }
+                Ok(Done::Bulk { removed, kept }) => {
+                    self.reload();
+                    self.ask(Order::Results);
+                    let done = format!("{removed} removed from the history.");
+                    if kept == 0 {
+                        self.notice.set(done);
+                    } else {
+                        self.trouble = Some(format!(
+                            "{done} {kept} could not go to the recycle bin. They are still there."
+                        ));
+                    }
+                }
                 Ok(Done::NoBin(entry, why)) => {
                     self.deleting = Some(Deleting::for_good(*entry, why));
                 }
@@ -273,6 +292,7 @@ impl HistoryPage {
                 }
                 self.parts.insert(index, part.entries);
             }
+            News::Older(time_ms, old) => self.hear_older(time_ms, old),
             News::Facets(facets) => self.reading.facets = facets,
             News::Located(file, place) => self.strip.located(&file, place),
             News::Changed => {
@@ -318,7 +338,7 @@ impl HistoryPage {
                 return None;
             }
             // The file is from outside and stays where it is.
-            Act::Delete if entry.kind == Kind::Document => {
+            Act::Delete if entry.kind == Kind::Document && self.reading.marked.len() < 2 => {
                 self.ask(Order::Delete(entry.id, CaptureFile::Keep));
                 self.selected = None;
                 self.notice
@@ -373,6 +393,7 @@ impl HistoryPage {
                 Ok(chosen.map_or(Done::Nothing, |path| Done::Found(entry.id, path)))
             }),
             Act::Pin => self.ask(Order::Pin(entry.id, !entry.pinned)),
+            Act::Delete if self.reading.marked.len() > 1 => self.delete_chosen(),
             Act::Delete => self.deleting = Some(Deleting::new(entry)),
             Act::Text | Act::UndoName => {}
         }
@@ -390,7 +411,7 @@ impl HistoryPage {
     }
 
     fn shortcuts(&mut self, ctx: &Context) -> Option<Act> {
-        if self.deleting.is_some() || !self.grid.has_focus {
+        if self.deleting.is_some() || self.bulk.is_some() || !self.grid.has_focus {
             return None;
         }
         let copy = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
@@ -470,6 +491,7 @@ impl Page for HistoryPage {
             self.grid.has_focus = false;
             self.end();
             self.ask_delete(&ctx, services);
+            self.ask_bulk(&ctx, services);
             let wish = act.and_then(|act| self.act(&ctx, services, act));
             return wish.into_iter().collect();
         }
@@ -512,6 +534,7 @@ impl Page for HistoryPage {
         }
         self.end();
         self.ask_delete(&ctx, services);
+        self.ask_bulk(&ctx, services);
         let wish = act.and_then(|act| self.act(&ctx, services, act));
         wish.into_iter().collect()
     }

@@ -19,6 +19,8 @@ pub use store::{Queue, ResultStore};
 
 /// The program that does the work, beside the others.
 pub const PROGRAM: &str = "spyglass-ai";
+/// Its command that clears the history of captures whose files were deleted.
+pub const TIDY: &str = "tidy";
 /// Its commands. `work` runs the queue and ends; `scan FOLDER` looks for new files.
 pub const WORK: &str = "work";
 pub const SCAN: &str = "scan";

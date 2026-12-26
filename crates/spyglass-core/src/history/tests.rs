@@ -461,3 +461,63 @@ fn what_was_read_is_searched_filtered_and_follows_a_new_name() {
     assert!(history.get(1).unwrap().unwrap().read.is_none() && history.tags().unwrap().is_empty());
     history.index_all(&store).unwrap();
 }
+
+#[test]
+fn removing_takes_what_was_read_with_it() {
+    let (dir, history) = open();
+    let store = crate::ai::ResultStore::new(dir.path().join("ai"));
+    let file = |name: &str| dir.path().join(name);
+    let mut ids = Vec::new();
+    for (i, name) in ["a.png", "b.png", "gone.png", "kept.png"]
+        .iter()
+        .enumerate()
+    {
+        if *name != "gone.png" {
+            fs::write(file(name), b"x").unwrap();
+        }
+        ids.push(history.add(&new(file(name), i as i64)).unwrap());
+        let result = store.add(&file(name)).unwrap();
+        store
+            .change(&result.id, |r| r.found.tags = vec![(*name).into()])
+            .unwrap();
+    }
+    history.take_in_results(&store).unwrap();
+    // A second entry of one file keeps what was read.
+    let twice = history.add(&new(file("b.png"), 9)).unwrap();
+    let removed = history.remove(&[ids[0], ids[1]], CaptureFile::Keep, &store);
+    assert_eq!(removed.unwrap(), 2);
+    assert!(store.of(&file("a.png")).is_none() && store.of(&file("b.png")).is_some());
+    assert_eq!(history.tags().unwrap().len(), 3);
+
+    assert_eq!(history.older_than(3).unwrap().len(), 1);
+    history.set_pinned(ids[2], true).unwrap();
+    assert!(history.older_than(3).unwrap().is_empty());
+
+    // A favourite stays when its file is gone, any other capture goes.
+    fs::remove_file(file("kept.png")).unwrap();
+    let mut after = 0;
+    while let Some(last) = history.tidy_entries(after, 1, &store).unwrap() {
+        after = last;
+    }
+    assert_eq!(after, twice);
+    assert!(history.get(ids[3]).unwrap().is_none() && history.get(ids[2]).unwrap().is_some());
+    assert!(store.of(&file("kept.png")).is_none() && store.of(&file("gone.png")).is_some());
+
+    // What was read of a deleted file that the history does not have goes too.
+    let lost = store.add(&file("lost.png")).unwrap();
+    history.tidy_results(&store).unwrap();
+    assert!(store.get(&lost.id).is_none() && store.of(&file("gone.png")).is_some());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_disk_that_is_away_says_nothing_about_its_files() {
+    let away = (b'A'..=b'Z')
+        .rev()
+        .map(|c| format!("{}:\\", c as char))
+        .find(|root| !std::path::Path::new(root).exists())
+        .unwrap();
+    assert!(!is_gone(std::path::Path::new(&format!(
+        "{away}shots\\a.png"
+    ))));
+}

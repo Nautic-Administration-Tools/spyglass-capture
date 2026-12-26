@@ -1,6 +1,7 @@
 //! The studio: windows that need the graphics card. The resident starts it on demand, and it ends
 //! with its last window. It has the home window, the editor, sharing, the history and the settings
 //! with the plugins.
+pub mod about;
 #[cfg(test)]
 mod accessible;
 pub mod ai;

@@ -6,7 +6,7 @@ use super::{
 use eframe::egui::{Context, ViewportId};
 use spyglass_core::{
     ai::ResultStore,
-    history::{self, CaptureFile, EntryPage, History, HistoryError, Query},
+    history::{self, CaptureFile, EntryPage, History, HistoryError, Old, Query},
     inbox::Inbox,
     paths::Paths,
 };
@@ -43,6 +43,8 @@ pub enum Order {
     Locate(PathBuf, Box<Query>),
     Pin(i64, bool),
     Delete(i64, CaptureFile),
+    /// Which captures are from before this time, without the favourites.
+    Older(i64),
     /// The user moved the file and showed where it is.
     Found(i64, PathBuf),
     /// Takes in what was read since the last look.
@@ -63,6 +65,8 @@ pub enum News {
     },
     /// The place of a file, when the history has it.
     Located(PathBuf, Option<u64>),
+    /// The answer to `Order::Older`, with the time that was asked about.
+    Older(i64, Vec<Old>),
     /// Captures came or went, or one of them changed.
     Changed,
     Facets(Facets),
@@ -111,7 +115,7 @@ impl Librarian {
         }
         let reads = matches!(
             order,
-            Order::Part { .. } | Order::Sections { .. } | Order::Locate(..)
+            Order::Part { .. } | Order::Sections { .. } | Order::Locate(..) | Order::Older(..)
         );
         let change = !reads;
         // The thread lives as long as this value.
@@ -246,8 +250,17 @@ impl Desk {
                     }
                     continue;
                 }
+                Order::Older(time_ms) => {
+                    match history.older_than(time_ms) {
+                        Ok(old) => self.tell(News::Older(time_ms, old)),
+                        Err(e) => self.tell(News::Unusable(e)),
+                    }
+                    continue;
+                }
                 Order::Pin(id, on) => history.set_pinned(id, on),
-                Order::Delete(id, file) => history.delete(id, file),
+                Order::Delete(id, file) => {
+                    history.remove(&[id], file, &self.results).map(|n| n > 0)
+                }
                 Order::Found(id, path) => history.set_path(id, &path),
                 Order::Results => match self.take_in(history) {
                     Ok(_) => Ok(true),
@@ -258,6 +271,8 @@ impl Desk {
             match changed {
                 Ok(_) => {
                     seen = self.captures.fetch_add(1, Ordering::Relaxed) + 1;
+                    // Tags and categories can have gone with a capture.
+                    self.tell(News::Facets(Facets::read(history)));
                     self.tell(News::Changed);
                 }
                 Err(e) => self.tell(News::Failed(e)),

@@ -150,8 +150,11 @@ impl HistoryPage {
         work.start(ctx, move |_| match services.desktop.recycle(&entry.path) {
             Ok(()) => {
                 // Here and not in the window, which can be closed by now.
-                History::open(&services.paths.history_file())?
-                    .delete(entry.id, CaptureFile::Keep)?;
+                History::open(&services.paths.history_file())?.remove(
+                    &[entry.id],
+                    CaptureFile::Keep,
+                    &crate::ai::results(&services),
+                )?;
                 if let Some(folder) = separate {
                     recycle_folder(&services, &folder)?;
                 }

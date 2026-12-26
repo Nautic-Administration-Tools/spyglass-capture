@@ -288,6 +288,9 @@ impl HistoryPage {
             {
                 want = Some(Want::Transcript);
             }
+            if Action::new(Icon::Delete, "Delete").show(ui).clicked() {
+                self.delete_chosen();
+            }
             if Action::new(Icon::Close, "Choose none").show(ui).clicked() {
                 self.choose_none();
             }

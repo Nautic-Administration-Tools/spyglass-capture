@@ -2,6 +2,7 @@
 use super::{is_id, new_id, read, read_all};
 use crate::{ai::result::Result, files};
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
@@ -123,6 +124,17 @@ impl ResultStore {
         files::write_atomic(&self.changed().join(id), b"")
     }
 
+    /// Deletes all that was read of these files, also of what they held earlier.
+    pub fn forget(&self, originals: &[PathBuf]) -> io::Result<()> {
+        if originals.is_empty() {
+            return Ok(());
+        }
+        let gone: HashSet<String> = originals.iter().map(|p| plain(p)).collect();
+        let theirs = self.all().into_iter();
+        let mut theirs = theirs.filter(|r| gone.contains(&plain(&r.original)));
+        theirs.try_for_each(|r| self.delete(&r.id))
+    }
+
     fn changed(&self) -> PathBuf {
         self.folder.join("changed")
     }
@@ -145,7 +157,10 @@ impl ResultStore {
     }
 }
 
+fn plain(path: &Path) -> String {
+    path.to_string_lossy().to_lowercase().replace('/', "\\")
+}
+
 fn same(a: &Path, b: &Path) -> bool {
-    let plain = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
     plain(a) == plain(b)
 }

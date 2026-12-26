@@ -182,7 +182,7 @@ Claude, Codex and other assistants can search your captures, take a screenshot, 
 
 Choose **Edit** after a capture, or open the editor without one from the home window.
 
-- At the top: **History**, **Open file** (Ctrl + O), **New capture**, **Settings**, the drawing tools, and **Copy**, **Save as**, **Overwrite** and **Share**.
+- At the top: **History**, **Open file** (Ctrl + O), **New capture**, **Settings**, **Coffee**, the drawing tools, and **Copy**, **Save as**, **Overwrite** and **Share**.
 - At the right: two tabs. **Properties** has ready-made quick styles, colour, thickness and other settings of the tool or the chosen shape, and **Effects**. **Text and tags** reads and describes the picture, and holds its tags. In a narrow window, choose **Properties** to see them.
 - At the bottom: **Recent captures**, your whole history with the newest at the left. Scroll with the mouse wheel or the bar. Click a capture to open it. A right click (or Shift + F10) offers **Copy**, **Show file** and **Delete**. A video or audio recording shows in the place of the picture, with **Play**, **Show in folder** and **Copy file**. Search for a name, a program, a tag or a word in the text (Ctrl + F), and press Enter to open the first one. Show only **Pictures**, **Videos** or **Audio** with the filter. **Hide** removes the strip until you close the window.
 
@@ -202,7 +202,11 @@ An effect makes a new capture. The one you started with stays as it was.
 
 ## Find a capture again
 
-Choose **History** in the editor, the home window or the tray. It is a window of its own. Search for a title, a program or a file name, or choose a date. Show one type only, or group the captures by day, month or type. Choose a capture to copy, edit or share it. **Edit** or a double click opens it in the editor. **Add to favourites** makes it easy to find. **Delete** moves the file to the recycle bin. You can also remove it from the history and keep the file.
+Choose **History** in the editor, the home window or the tray. It is a window of its own. Search for a title, a program or a file name, or choose a date. Show one type only, or group the captures by day, month or type. Choose a capture to copy, edit or share it. **Edit** or a double click opens it in the editor. **Add to favourites** makes it easy to find. **Delete** moves the file to the recycle bin. You can also remove it from the history and keep the file. Either way, the text and tags that were read from it are deleted too.
+
+**Delete several captures:** choose them with Ctrl or Shift and press **Delete**. **Clean up old...** does the same for everything older than a number of months (18 to start with), without the favourites. Documents and the separate files of recordings stay where they are.
+
+**Files that you delete yourself:** every two weeks Spyglass removes from the history the captures whose files you deleted or moved in Explorer, with what was read from them. It does this in the background at low priority. Favourites stay, and so does everything on a disk or network share that is away. If you moved a file, choose **Find file** before that, so the capture stays.
 
 ## Share
 
@@ -238,6 +242,8 @@ In the history, use the arrow keys to choose a capture. **Enter** edits it and *
 Right-click the tray icon and choose **Open log folder**. Send the files with your report. They hold times, error codes and screen sizes. They never hold window titles, file names, text or links.
 
 ## Support Spyglass
+
+**Coffee** in the editor opens a page about Spyglass, with what is new in your version.
 
 Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
 

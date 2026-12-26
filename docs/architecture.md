@@ -69,11 +69,16 @@ studio: History::take_in_results puts it in the SQLite index
 - **Memory comes back** because each engine is a process. After the last file it stays for the time in the settings (0 by default means that it ends at once), then the whole program ends. A job object ends the children with their parent, also after a crash.
 - **It keeps out of the way.** The processor share, priority and Windows efficiency mode come from the settings, for work that the user asked for and for background work apart. Background work waits on battery, during a video recording, and while there is not enough free memory.
 - **A crash repeats nothing.** Finished steps are noted in the job. After three tries the job is marked as failed.
+- **Deleting takes the results along.** `History::remove` deletes the results of each file that no other entry has, and the database uses `secure_delete`.
 - **What people corrected is never overwritten.** A result holds what the machine found and what the user made of it apart from each other.
 - **The network** is used for the download of a part that the user agreed to, and for the online service when the user chose one. Nothing else.
 - `spyglass-ai mcp` serves AI assistants over standard input and output, see [agents.md](agents.md). It asks the resident for captures and recordings.
 
 The sound editor of the studio keeps a list of pieces (`spyglass_core::sound::Edit`). The file on the disk changes only with "Overwrite"; saving writes a new recording and cuts the transcript along.
+
+## Tidying the history
+
+The resident has no database, so it only looks at the date in `<data>/tidy.json`. After 14 days it starts `spyglass-ai tidy` at idle priority and in Windows efficiency mode. That removes captures and results whose file is gone. A file on a drive or share that is away is not gone. The last entry looked at is kept, so a run that was stopped goes on with the next start.
 
 ## Contracts
 

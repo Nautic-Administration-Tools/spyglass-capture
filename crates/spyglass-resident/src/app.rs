@@ -199,6 +199,7 @@ pub fn run(
             let _ = proxy.send_event(UserEvent::Wake);
         }
     });
+    let tidy_file = paths.tidy_file();
     let mut services = services;
     let mut app = App {
         session: Session::new(paths, &services, wake.clone()),
@@ -238,6 +239,7 @@ pub fn run(
     if rehearsal.is_none() {
         app.session.use_recorder(find_recorder());
         if std::env::var_os("SPYGLASS_DATA_DIR").is_none() {
+            keep_history_tidy(tidy_file);
             app.session.use_explorer_menu();
             let system = spyglass_platform::sign_in_start();
             if let (Some(system), Ok(program)) = (system, std::env::current_exe()) {
@@ -358,6 +360,25 @@ impl App {
     fn settings(&self) -> &Settings {
         &self.session.settings
     }
+}
+
+/// Every two weeks `spyglass-ai` removes from the history what was deleted outside Spyglass. A run
+/// that did not reach its end is started again with the next start, or a few hours later.
+fn keep_history_tidy(state: std::path::PathBuf) {
+    // Not in the first moments, which belong to the start of the program.
+    const FIRST: Duration = Duration::from_secs(60);
+    const AGAIN: Duration = Duration::from_secs(6 * 3600);
+    std::thread::spawn(move || {
+        std::thread::sleep(FIRST);
+        loop {
+            if spyglass_core::tidy::Tidy::read(&state).is_due(spyglass_core::ai::store::now_ms()) {
+                if let Err(e) = spyglass_platform::work::start_ai_tidy() {
+                    log::failed("Starting to tidy the history", e);
+                }
+            }
+            std::thread::sleep(AGAIN);
+        }
+    });
 }
 
 /// The recorder, when it is installed beside this program and the system can record.

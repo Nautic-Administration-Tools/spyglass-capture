@@ -303,9 +303,10 @@ pub(crate) fn delete(context: &mut Context, arguments: &Value) -> Done {
             Err(e) => return Err(format!("{e} The capture is still in its place.")),
         }
     }
+    let results = spyglass_core::ai::ResultStore::new(context.paths.ai());
     context
         .history()?
-        .delete(entry.id, CaptureFile::Keep)
+        .remove(&[entry.id], CaptureFile::Keep, &results)
         .map_err(|e| e.to_string())?;
     done(json!({ "id": entry.id, "to_recycle_bin": recycled, "removed_from_history": true }))
 }

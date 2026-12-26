@@ -51,6 +51,11 @@ pub fn start_ai_scan(folder: &Path) -> io::Result<()> {
     start_ai(&[spyglass_core::ai::SCAN.as_ref(), folder.as_os_str()])
 }
 
+/// Clears the history of captures whose files were deleted, at low priority.
+pub fn start_ai_tidy() -> io::Result<()> {
+    start_ai(&[spyglass_core::ai::TIDY.as_ref()])
+}
+
 fn start_ai(arguments: &[&std::ffi::OsStr]) -> io::Result<()> {
     let program = ai_program().ok_or(io::ErrorKind::NotFound)?;
     let mut command = Command::new(program);

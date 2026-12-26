@@ -2,6 +2,14 @@
 
 Spyglass Capture is in alpha. Every release can contain changes that break something.
 
+## Next release
+
+- **A notice that a file is done** closes by itself after 30 seconds. A failure stays until you close it.
+- **Delete several captures** at once in the history, or everything older than a number of months (18 to start with). Favourites stay when you delete by age.
+- **Deleting takes the text and tags with it.** What was read from a capture no longer stays on the disk.
+- **A tidy history:** every two weeks Spyglass removes, in the background at low priority, the captures whose files you deleted or moved in Explorer. Favourites stay.
+- **Coffee** in the editor opens a page about Spyglass with these notes.
+
 ## 0.4.1 alpha
 
 Released on 26 December 2026.

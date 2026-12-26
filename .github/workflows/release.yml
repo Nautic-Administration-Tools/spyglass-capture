@@ -109,7 +109,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with: {name: release, path: release}
       - run: cd release && sha256sum -c SHA256SUMS.txt
+      - name: Write what is new, from the changelog
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v version="${version%%-*}" '/^## / {on = ($2 == version); next} on' CHANGELOG.md > new.md
+          grep -q '^- ' new.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          { echo "## What is new"; cat new.md; echo; cat .github/release.md; } > notes.md
       - name: Publish as a prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag --title "Spyglass Capture ${GITHUB_REF_NAME#v}" --notes-file .github/release.md release/*
+        run: gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag --title "Spyglass Capture ${GITHUB_REF_NAME#v}" --notes-file notes.md release/*

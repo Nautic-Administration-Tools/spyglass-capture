@@ -395,6 +395,10 @@ fn pictures_of_the_history() {
         stage.wait_for("Tide table");
         stage.settle();
         stage.shot(&format!("history-{end}"));
+        stage.click("Clean up old...");
+        stage.settle();
+        stage.shot(&format!("history-clean-up-{end}"));
+        stage.click("Cancel");
         select(&mut stage, "A very long");
         stage.click("Add to favourites");
         stage.settle();
@@ -581,4 +585,44 @@ fn pictures_of_sound_recordings() {
         stage.settle();
         stage.shot(&format!("editor-audio-{name}"));
     }
+}
+
+#[test]
+fn several_chosen_captures_are_deleted_at_once() {
+    let world = filled();
+    let mut stage = world.open(HistoryPage::default());
+    select(&mut stage, "Tide table");
+    stage.key(Modifiers::SHIFT, Key::ArrowRight);
+    stage.wait_for("2 captures chosen");
+    stage.key(Modifiers::NONE, Key::Delete);
+    stage.wait_for("Delete 2 captures?");
+    // Enter alone deletes nothing.
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.until("closed", |s| !s.has("Delete 2 captures?"));
+    assert!(world.desktop.recycled.lock().unwrap().is_empty());
+    stage.key(Modifiers::NONE, Key::Delete);
+    stage.wait_for("Delete 2 captures?");
+    stage.click("Move the files to the recycle bin");
+    stage.wait_for("2 removed from the history.");
+    assert_eq!(world.desktop.recycled.lock().unwrap().len(), 2);
+    let history = History::open(&world.services.paths.history_file()).unwrap();
+    assert_eq!(history.page(&Query::default(), 0, 9).unwrap().total, 1);
+}
+
+#[test]
+fn old_captures_are_deleted_and_favourites_stay() {
+    let world = World::new();
+    let two_years = 24 * 731;
+    for (title, hours) in [("Old chart", two_years), ("New chart", 1)] {
+        let file = world.capture(title, &planner(0));
+        world.leave(&file, hours, title);
+    }
+    let mut stage = world.open(HistoryPage::default());
+    stage.wait_for("Old chart");
+    stage.click("Clean up old...");
+    stage.wait_for("1 capture. Favourites stay.");
+    stage.click("Remove from history only");
+    stage.until("gone", |s| !s.has("Old chart"));
+    assert!(stage.has("New chart"));
+    assert!(world.folder.path().join("captures/Old chart.png").exists());
 }

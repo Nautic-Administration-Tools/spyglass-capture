@@ -44,6 +44,8 @@ pub enum View {
     Editor,
     History,
     Settings,
+    /// What Spyglass is, what is new and how to support it.
+    About,
     /// Choose the sources of an audio recording, start it and follow it.
     Audio,
     Edit(PathBuf),
@@ -78,6 +80,7 @@ impl View {
             Self::Editor => vec!["editor".into()],
             Self::History => vec!["history".into()],
             Self::Settings => vec!["settings".into()],
+            Self::About => vec!["about".into()],
             Self::Audio => vec!["audio".into()],
             Self::Edit(file) => vec!["edit".into(), file.into()],
             Self::Share(file) => vec!["share".into(), file.into()],
@@ -105,6 +108,7 @@ impl View {
             Some("editor") => Ok(Self::Editor),
             Some("history") => Ok(Self::History),
             Some("settings") => Ok(Self::Settings),
+            Some("about") => Ok(Self::About),
             Some("audio") => Ok(Self::Audio),
             Some("work") => Ok(Self::Work),
             Some("rules") => Ok(Self::Rules(arguments.next().map(PathBuf::from))),
@@ -338,6 +342,7 @@ mod tests {
             View::Home,
             View::Editor,
             View::Settings,
+            View::About,
             View::Audio,
             View::Work,
             View::Rules(None),

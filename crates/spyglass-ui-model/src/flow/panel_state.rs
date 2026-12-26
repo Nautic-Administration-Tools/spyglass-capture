@@ -8,6 +8,7 @@ use crate::{
 };
 use spyglass_core::recording::length_text;
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Said when the user wants the file too early. Gone as soon as the file is there.
 pub const STILL_SAVING: &str = "Still saving. Try again in a moment.";
@@ -112,6 +113,9 @@ pub struct PanelState {
     pub good: bool,
     /// Buttons of a notice, such as "Open". The shell knows what each does.
     pub buttons: Vec<(Icon, String)>,
+    /// Closes by itself after this long, also with buttons. `None`: the usual time, and a panel
+    /// with buttons stays.
+    pub closes_after: Option<Duration>,
 }
 
 impl PanelState {
@@ -124,6 +128,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
     pub fn text(capture: Capture) -> Self {
@@ -139,6 +144,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
     pub fn notice(title: &str, body: String) -> Self {
@@ -155,6 +161,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
 
@@ -171,6 +178,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
 
@@ -193,6 +201,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
 
@@ -205,6 +214,7 @@ impl PanelState {
             rescued: None,
             good: false,
             buttons: Vec::new(),
+            closes_after: None,
         }
     }
 
@@ -235,7 +245,8 @@ impl PanelState {
 
     /// A panel with a problem stays until the user closes it.
     pub fn stays(&self) -> bool {
-        !self.buttons.is_empty() || self.status().0 != Tone::Good
+        let waits = !self.buttons.is_empty() && self.closes_after.is_none();
+        waits || self.status().0 != Tone::Good
     }
 
     /// The actions for this content, from the one command list.
