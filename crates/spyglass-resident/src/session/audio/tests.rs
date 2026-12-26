@@ -130,7 +130,12 @@ fn audio_runs_beside_captures_and_ends_in_the_panel() {
     assert_eq!(title(&s), "Audio saved");
     let panel = s.flow.panel.as_ref().unwrap();
     assert!(matches!(&panel.content, Content::Audio(a) if a.ms == 62_000 && !a.early));
-    assert_eq!(panel.actions(s.available).len(), 3);
+    let first = panel.actions(s.available)[0].id;
+    assert_eq!(
+        first,
+        CommandId::Edit,
+        "the editor is the main way to see it"
+    );
     assert!(s.watch_audio(Instant::now()).1.is_none());
 }
 

@@ -92,6 +92,9 @@ fn offers(
             add(Act::Edit, label(CommandId::Edit));
             add(Act::Share, label(CommandId::Share));
         }
+        if matches!(entry.kind, Kind::Video | Kind::Audio | Kind::Document) {
+            add(Act::Edit, (Icon::Edit, "Show in editor"));
+        }
         let show = match edited {
             true => "Show original file",
             false => "Show in folder",

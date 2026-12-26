@@ -261,6 +261,7 @@ fn modes_without_their_part_are_not_offered() {
             "Capture the last area again",
             "Capture all screens",
             "Capture after a delay",
+            "Help",
             "Cancel"
         ]
     );

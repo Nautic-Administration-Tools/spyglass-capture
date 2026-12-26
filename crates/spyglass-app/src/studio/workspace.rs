@@ -40,7 +40,8 @@ const CAPTURE: usize = 2;
 const SETTINGS: usize = 3;
 /// The last one, and only beside a picture.
 const ABOUT: usize = 4;
-const TEXT: usize = 5;
+const HELP: usize = 5;
+const TEXT: usize = 6;
 
 /// A capture that is wanted, and what to say about it.
 #[derive(Clone)]
@@ -61,6 +62,22 @@ impl Target {
     }
 }
 
+/// What the editor can draw on. A recording or document has another view.
+fn is_picture(file: &Path) -> bool {
+    let extension = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    // Also what comes from outside, as in `kind.rs` of `spyglass-ai`.
+    const OTHERS: [&str; 14] = [
+        "pdf", "m4a", "mp3", "wav", "wma", "flac", "aac", "3gp", "mp4", "mov", "m4v", "wmv", "avi",
+        "mkv",
+    ];
+    !OTHERS
+        .iter()
+        .any(|other| extension.eq_ignore_ascii_case(other))
+}
+
 pub struct Workspace {
     /// By which this window is known to the others.
     number: u64,
@@ -72,6 +89,9 @@ pub struct Workspace {
     recording: Option<recording::Recording>,
     /// The capture that takes the place of this one, as soon as this one is saved.
     target: Option<Target>,
+    /// A recording or document that was asked for by its file. The history says what it is.
+    seeking: Option<PathBuf>,
+    sought: Work<(PathBuf, Option<Entry>)>,
     /// That capture, while the user answers why this one cannot be saved.
     blocked: Option<Target>,
     strip_hidden: bool,
@@ -99,6 +119,8 @@ impl Workspace {
             history: HistoryPage::default(),
             recording: None,
             target: None,
+            seeking: None,
+            sought: Work::default(),
             blocked: None,
             strip_hidden: false,
             side: side::Side::default(),
@@ -114,8 +136,15 @@ impl Workspace {
         }
     }
 
+    /// Any capture. A recording or document is shown in place of a picture.
     pub fn edit(file: PathBuf) -> Self {
-        Self::with(EditPage::new(file))
+        if is_picture(&file) {
+            return Self::with(EditPage::new(file));
+        }
+        Self {
+            seeking: Some(file),
+            ..Self::empty()
+        }
     }
 
     pub fn made_with(file: PathBuf, welcome: String) -> Self {
@@ -276,12 +305,51 @@ impl Workspace {
             Some(Err(problem)) => self.say(problem.message),
             Some(Ok(None)) | None => {}
         }
+        self.seek(ctx, services, wishes);
         match self.importing.take() {
             Some(Ok((file, welcome))) => {
                 self.request(services, Target::picture(file, welcome), wishes);
             }
             Some(Err(problem)) => self.say(problem.message),
             None => {}
+        }
+    }
+
+    /// Asks for a file that has no picture, such as a sound recording.
+    fn want(&mut self, services: &Services, file: PathBuf, wishes: &mut Vec<Wish>) {
+        if is_picture(&file) {
+            self.request(services, Target::picture(file, None), wishes);
+        } else if !self.has(&file) {
+            self.seeking = Some(file);
+        }
+    }
+
+    fn seek(&mut self, ctx: &Context, services: &Arc<Services>, wishes: &mut Vec<Wish>) {
+        match self.sought.take() {
+            // Another one was asked for in the meantime.
+            Some(Ok((file, _))) if self.seeking.as_ref() != Some(&file) => {}
+            Some(Ok((file, Some(entry)))) => {
+                self.seeking = None;
+                let mut target = Target::picture(file, None);
+                target.recording = Some(entry);
+                self.request(services, target, wishes);
+            }
+            Some(Ok((file, None))) => {
+                self.seeking = None;
+                self.history.open_outside(ctx, services, &file);
+            }
+            Some(Err(problem)) => {
+                self.seeking = None;
+                self.say(problem.message);
+            }
+            None => {}
+        }
+        if let Some(file) = self.seeking.clone().filter(|_| !self.sought.is_running()) {
+            let services = services.clone();
+            self.sought.start(ctx, move |_| {
+                let entry = history::entry_of(&services, &file)?;
+                Ok((file, entry))
+            });
         }
     }
 
@@ -340,6 +408,12 @@ impl Workspace {
             CAPTURE => self.capture(ctx, services),
             SETTINGS => wishes.push(Wish::Open(View::Settings)),
             ABOUT => wishes.push(Wish::Open(View::About)),
+            HELP => {
+                let help = spyglass_core::paths::help();
+                if let Err(error) = services.desktop.open_file(&help) {
+                    self.say(error.to_string());
+                }
+            }
             TEXT => self.side.text_open = !self.side.text_open,
             _ => {}
         }
@@ -404,10 +478,7 @@ impl Workspace {
                     self.target = self.blocked.take();
                     ctx.request_repaint();
                 }
-                Wish::Open(View::Edit(file)) => {
-                    let target = Target::picture(file, None);
-                    self.request(services, target, &mut wishes);
-                }
+                Wish::Open(View::Edit(file)) => self.want(services, file, &mut wishes),
                 Wish::Host(button) => self.pressed(ctx, services, button, &mut wishes),
                 Wish::PastePicture => self.bring_in(ctx, services, Source::Clipboard),
                 other => wishes.push(other),
@@ -456,7 +527,8 @@ impl Page for Workspace {
         match view {
             View::Editor => true,
             View::Edit(file) => {
-                let coming = self.target.as_ref().is_some_and(|t| is_same(&t.file, file));
+                let coming = self.target.as_ref().is_some_and(|t| is_same(&t.file, file))
+                    || self.seeking.as_ref().is_some_and(|f| is_same(f, file));
                 coming || self.has(file)
             }
             _ => false,
@@ -469,6 +541,7 @@ impl Page for Workspace {
             && self.current.as_ref().is_none_or(EditPage::is_idle);
         match view {
             View::Edit(file) if self.has(file) => self.target = None,
+            View::Edit(file) if idle && !is_picture(file) => self.seeking = Some(file.clone()),
             View::Edit(file) if idle => {
                 self.target = Some(Target::picture(file.clone(), None));
                 // So that no other window opens it in the meantime.

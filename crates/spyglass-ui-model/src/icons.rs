@@ -68,6 +68,8 @@ pub enum Icon {
     OpenEditor,
     OpenHistory,
     OpenSettings,
+    /// A question mark in a ring.
+    Help,
     Quit,
     Close,
     Check,
@@ -116,6 +118,7 @@ pub fn colour(icon: Icon, p: &Palette) -> Rgb {
         Icon::Quit | Icon::Delete | Icon::CaptureDelayed => p.bad,
         Icon::Warning | Icon::Star => p.warn,
         Icon::ShowPanel | Icon::OpenHistory | Icon::OpenSettings => p.muted,
+        Icon::Help => pick([32, 96, 190], [124, 182, 255]),
         Icon::Close | Icon::Working | Icon::Keyboard | Icon::TryAgain => p.muted,
     }
 }
@@ -361,6 +364,23 @@ pub fn shapes(icon: Icon) -> Vec<Shape> {
                 pen.line(&[(1.5, y), (14.5, y)], 1.4);
                 pen.dot(x, y, 2.0);
             }
+        }
+        Icon::Help => {
+            pen.ring(8.0, 8.0, 6.4, 1.5);
+            pen.line(
+                &[
+                    (5.8, 6.2),
+                    (6.6, 4.8),
+                    (8.0, 4.3),
+                    (9.5, 4.8),
+                    (10.2, 6.1),
+                    (9.6, 7.5),
+                    (8.0, 8.6),
+                    (8.0, 9.6),
+                ],
+                1.5,
+            );
+            pen.dot(8.0, 11.9, 1.0);
         }
         Icon::Quit => {
             let arc: Vec<_> = (0..=20)

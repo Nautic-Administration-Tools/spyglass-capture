@@ -88,6 +88,12 @@ impl HomePage {
                 self.ask(ctx, services, Question::Run(CommandId::Quit), now, now);
                 return Some(Wish::Quit);
             }
+            HomeAction::About => return Some(Wish::Open(View::About)),
+            HomeAction::Run(CommandId::OpenHelp) => {
+                if let Err(error) = services.desktop.open_file(&spyglass_core::paths::help()) {
+                    log::failed("Opening the help", error);
+                }
+            }
             HomeAction::Run(id) => {
                 // The studio has these windows itself.
                 if let Some(view) = View::of(id, None) {

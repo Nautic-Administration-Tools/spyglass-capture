@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spyglass Capture: help</title>
+<style>
+  :root { color-scheme: light dark; --accent: light-dark(#00707a, #5ccbd3); --line: light-dark(#d5dae1, #3a424d); }
+  body { font: 16px/1.55 "Segoe UI", system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 17rem minmax(0, 46rem); gap: 2rem; justify-content: center; padding: 0 1rem; }
+  nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 1rem 0; box-sizing: border-box; }
+  input { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; }
+  nav a { display: block; color: inherit; text-decoration: none; padding: .15rem 0; }
+  nav a:hover, main a { color: var(--accent); }
+  nav a.sub { padding-left: 1rem; font-size: .9rem; }
+  h2 { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 2rem; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid var(--line); padding: .3rem .6rem; text-align: left; }
+  mark { background: #ffd54a; color: #000; }
+  [hidden] { display: none !important; }
+  @media (max-width: 50rem) { body { display: block; } nav { position: static; height: auto; } }
+</style>
+<nav>
+  <input id="search" type="search" placeholder="Search the help" aria-label="Search the help" autofocus>
+  <p id="none" hidden>Nothing found. Try another word.</p>
+  <div id="contents"></div>
+</nav>
+<main id="guide">
+<!--GUIDE-->
+</main>
+<script>
+  // One part for each heading, so that the search shows only the parts that have every word.
+  const guide = document.getElementById("guide");
+  const parts = [];
+  let part;
+  for (const node of [...guide.children]) {
+    if (!part || /^H[23]$/.test(node.tagName)) {
+      part = document.createElement("section");
+      guide.append(part);
+      const link = document.createElement("a");
+      if (/^H[23]$/.test(node.tagName)) {
+        link.href = "#" + node.id;
+        link.textContent = node.textContent;
+        link.className = node.tagName === "H3" ? "sub" : "";
+        document.getElementById("contents").append(link);
+      }
+      parts.push({ part, link });
+    }
+    part.append(node);
+  }
+  const plain = parts.map(p => p.part.innerHTML);
+  function mark(node, words) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const low = node.data.toLowerCase();
+      for (const word of words) {
+        const at = low.indexOf(word);
+        if (at < 0) continue;
+        const found = node.splitText(at);
+        const rest = found.splitText(word.length);
+        const hit = document.createElement("mark");
+        found.replaceWith(hit);
+        hit.append(found);
+        mark(rest, words);
+        return;
+      }
+    } else {
+      [...node.childNodes].forEach(child => mark(child, words));
+    }
+  }
+  document.getElementById("search").addEventListener("input", event => {
+    const words = event.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    parts.forEach(({ part, link }, i) => {
+      part.innerHTML = plain[i];
+      const has = words.every(word => part.textContent.toLowerCase().includes(word));
+      part.hidden = link.hidden = !has;
+      if (has) { shown++; if (words.length) mark(part, words); }
+    });
+    document.getElementById("none").hidden = shown > 0;
+  });
+</script>
+</html>

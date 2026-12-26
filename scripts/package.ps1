@@ -41,6 +41,7 @@ if ($Step -in 'All', 'Programs') {
     New-Item -ItemType Directory $folder | Out-Null
     Copy-Item target\small\spyglass.exe, target\small\spyglass-recorder.exe, target\small\spyglass-ai.exe $folder
     Copy-Item target\small\spyglass-studio.exe, target\release\spyglass-plugin-worker.exe, LICENSE, docs\user-guide.md, docs\ai-files.md, docs\agents.md, docs\third-party.md $folder
+    & scripts\help.ps1 -Output "$folder\help.html"
     $latin = [Text.Encoding]::Latin1
     $me = $latin.GetString([Text.Encoding]::UTF8.GetBytes($HOME))
     foreach ($program in Get-ChildItem $folder -Filter *.exe) {

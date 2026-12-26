@@ -115,6 +115,12 @@ fn buttons(
         };
         out.push((main, label, Input::Enter));
     }
+    let help = commands::get(CommandId::OpenHelp);
+    out.push((
+        quiet(help.icon, help.short, None, false),
+        help.label,
+        Input::Run(help.id),
+    ));
     out.push((
         quiet(Icon::Close, "Cancel", Some("Esc"), false),
         "Cancel",

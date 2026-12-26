@@ -347,8 +347,10 @@ impl HistoryPage {
             }
             _ => {}
         }
-        // Only a picture has an editor. Anything else opens in its usual program.
-        if matches!(act, Act::Edit | Act::Play) && entry.kind != Kind::Image {
+        // The editor shows everything but an animation. Play is the usual program.
+        if (act == Act::Play && entry.kind != Kind::Image)
+            || (act == Act::Edit && entry.kind == Kind::Animation)
+        {
             self.open_outside(ctx, services, &entry.path);
             return None;
         }
@@ -610,4 +612,18 @@ pub fn note_link(services: &Services, file: &Path, shared: &Shared) -> Result<()
     }
     services.edits_changed();
     Ok(())
+}
+
+/// The capture of a file. One that was just made can still wait in the inbox.
+pub fn entry_of(services: &Services, file: &Path) -> Result<Option<Entry>, HistoryError> {
+    let history = History::open(&services.paths.history_file())?;
+    history.take_in(&Inbox::new(services.paths.inbox()))?;
+    history.take_in_results(&crate::ai::results(services))?;
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let query = Query {
+        text: name.into_owned(),
+        ..Query::default()
+    };
+    let found = history.page(&query, 0, 200)?;
+    Ok(found.entries.into_iter().find(|e| e.path == file))
 }

@@ -56,7 +56,8 @@ impl Workspace {
             "Coffee",
             "Buy me a coffee: about Spyglass and what is new.",
         );
-        let mut buttons = vec![history, open, capture, settings, about];
+        let help = button(Icon::Help, "Help", "What Spyglass can do, with a search.");
+        let mut buttons = vec![history, open, capture, settings, about, help];
         // With room for a side bar it is a tab there.
         if self.current.as_ref().is_some_and(|c| c.is_open()) && self.side.narrow {
             buttons.push(HostButton {

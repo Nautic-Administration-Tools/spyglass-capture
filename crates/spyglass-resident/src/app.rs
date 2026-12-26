@@ -330,6 +330,15 @@ impl App {
                             .notice("The window could not be opened", why);
                     }
                 }
+                Task::OpenHelp => {
+                    // The file manager opens a page or a web address in the browser.
+                    if let Err(e) = spyglass_platform::open_folder(&spyglass_core::paths::help()) {
+                        let why = format!("{e:#}.");
+                        self.session
+                            .flow
+                            .notice("The help could not be opened", why);
+                    }
+                }
                 Task::OpenLogs => {
                     if let Err(e) = self.session.open_logs() {
                         let why = format!("{e:#}.");

@@ -41,6 +41,7 @@ pub enum Task {
     Show(Effect),
     OpenStudio(View),
     OpenLogs,
+    OpenHelp,
     Quit,
 }
 
@@ -229,6 +230,9 @@ impl Session {
         if let Some(tasks) = self.audio_command(command) {
             return tasks;
         }
+        if command == CommandId::OpenHelp {
+            return vec![Task::OpenHelp];
+        }
         if command == CommandId::OpenLogFolder {
             return vec![Task::OpenLogs];
         }
@@ -240,7 +244,12 @@ impl Session {
             }
             return Vec::new();
         }
-        let file = self.flow.current().and_then(|c| c.file.as_deref());
+        // A recording that was just saved: the panel is about it.
+        let panel = self.flow.panel.as_ref().filter(|_| self.flow.panel_visible);
+        let file = match panel.and_then(|p| p.file()) {
+            Some(file) if command == CommandId::Edit => Some(file),
+            _ => self.flow.current().and_then(|c| c.file.as_deref()),
+        };
         match View::of(command, file) {
             Some(view) => vec![Task::OpenStudio(view)],
             None => self.handle(Event::Run(command)),

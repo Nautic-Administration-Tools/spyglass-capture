@@ -148,6 +148,15 @@ impl Paths {
     }
 }
 
+/// The manual: the page with a search beside this program, or else the user guide on the internet.
+pub fn help() -> PathBuf {
+    let beside = std::env::current_exe().map(|p| p.with_file_name("help.html"));
+    beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
+        "https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/docs/user-guide.md"
+            .into()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

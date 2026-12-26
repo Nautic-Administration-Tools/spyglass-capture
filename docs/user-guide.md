@@ -16,6 +16,12 @@ To change the start with Windows later, right-click the tray icon and choose **S
 
 If the Print Screen key is taken, Spyglass says so and offers another key.
 
+## The tray icon and the help
+
+Right-click the icon next to the clock. The menu has every capture, **Record a video**, **Record audio**, the window of Spyglass, the editor, the history, the settings, background work, **Help**, the log folder, **Start with Windows** and **Quit**.
+
+**Help** opens this guide as a page with a search, without the internet. You find it in the tray menu, in the window of Spyglass, in the bar at the top of a capture and in the editor. Beside it in the window of Spyglass is **Buy me a coffee**.
+
 ## Capture
 
 | Key | Captures |
@@ -46,7 +52,7 @@ Recordings have keys too, but none is set at first: **Record a video** and **Sta
 3. Choose how to record, and then **Record**. Spyglass remembers your choices.
 4. After a countdown the recording starts. A small bar shows the time, with **Pause**, **Stop** and **Discard**.
 
-Press the capture key, choose **Stop** or use **Stop recording** in the tray menu to finish. The panel then offers **Play**, **Show in folder** and **Copy**. The video is an MP4 file (H.264 and AAC) in the folder for captures.
+Press the capture key, choose **Stop** or use **Stop recording** in the tray menu to finish. The panel then offers **Edit** (which shows it in the editor), **Play**, **Show in folder** and **Copy**. The video is an MP4 file (H.264 and AAC) in the folder for captures.
 
 - Before the recording you choose the sound, the webcam, the quality, the pictures a second, the largest size, the mouse pointer and the countdown. Turn **Show this before every video** off to skip that window.
 - **Webcam** puts your camera in a small box in a corner of the video. It is off until you turn it on, and the camera starts only after **Record**. The box is in the video, not on your screen.

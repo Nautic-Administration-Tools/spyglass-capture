@@ -19,13 +19,15 @@ use spyglass_ui_model::{
 };
 
 /// All capture modes fit without scrolling.
-pub const SIZE: Vec2 = vec2(460.0, 626.0);
+pub const SIZE: Vec2 = vec2(460.0, 660.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeAction {
     Run(CommandId),
     FixKeys(KeyFix),
     StartResident,
+    /// The page about Spyglass, where a coffee can be bought.
+    About,
 }
 
 /// What the window knows about the resident program.
@@ -119,6 +121,7 @@ impl Home {
                 if self.first.is_none() {
                     ui.label(RichText::new(intro(resident)).color(color(p.muted)));
                 }
+                ui.horizontal(|ui| help_and_coffee(ui, action));
             });
         });
         ui.add_space(6.0);
@@ -402,6 +405,19 @@ fn own_windows(ui: &mut Ui, resident: &Resident, action: &mut Option<HomeAction>
             }
         }
     });
+}
+
+/// Also without the resident: the studio does both itself.
+fn help_and_coffee(ui: &mut Ui, action: &mut Option<HomeAction>) {
+    let help = commands::get(CommandId::OpenHelp);
+    let button = Action::new(help.icon, help.short).look(Look::Quiet);
+    if button.show(ui).clicked() {
+        *action = Some(HomeAction::Run(help.id));
+    }
+    let coffee = Action::new(Icon::Share, "Buy me a coffee").look(Look::Quiet);
+    if coffee.show(ui).clicked() {
+        *action = Some(HomeAction::About);
+    }
 }
 
 fn show_footer(ui: &mut Ui, status: &Status, action: &mut Option<HomeAction>) {

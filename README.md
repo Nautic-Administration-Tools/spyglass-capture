@@ -14,6 +14,10 @@
 
 ![Choosing an area of the screen](screenshots/capture.png)
 
+## Manual
+
+Read the [user guide](docs/user-guide.md). Spyglass has the same text as a page with a search: choose **Help** in the tray menu, the capture bar or the editor.
+
 ## What it does
 
 - **Capture in one move.** Press Print Screen and drag an area or click a window. The picture is copied and saved, so you can paste it at once.

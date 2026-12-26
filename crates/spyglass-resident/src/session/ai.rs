@@ -203,9 +203,10 @@ impl Session {
             kind,
             Item {
                 file: match beside {
-                    true => output.unwrap_or(original),
-                    false => original,
+                    true => output.unwrap_or_else(|| original.clone()),
+                    false => original.clone(),
                 },
+                original,
                 result: result.map(|r| r.id),
                 problem: job.problem.clone(),
                 transcript,
@@ -238,6 +239,7 @@ impl Session {
                 Kind::NeedModel,
                 Item {
                     file: file.to_owned(),
+                    original: file.to_owned(),
                     transcript: true,
                     ..Item::default()
                 },
@@ -288,7 +290,7 @@ impl Session {
         };
         let view = match button {
             Button::Open(view) => view.into(),
-            Button::Edit => View::Edit(first.file),
+            Button::Edit => View::Edit(first.original),
             Button::ShowInFolder => {
                 if let Err(e) = spyglass_platform::show_in_folder(&first.file) {
                     self.say(Err(format!("{e:#}.")));
@@ -344,7 +346,7 @@ impl Session {
                     .front_mut()
                     .and_then(|n| n.items.first_mut())
                 {
-                    (item.file, item.renamed) = (file, false);
+                    (item.file, item.original, item.renamed) = (file.clone(), file, false);
                 }
                 self.say(Ok("The old name is back"));
                 self.show_ai_notice();

@@ -686,6 +686,16 @@ fn pictures(name: &str, world: &World, entry: &Entry, size: Option<Vec2>) {
     }
 }
 
+#[test]
+fn a_recording_opens_in_the_editor_by_its_path() {
+    let world = World::new();
+    let path = entry(&world, "Weekly call", 5).path;
+    let view = spyglass_ui_model::studio::View::Edit(path);
+    let mut stage = world.open_as(crate::studio::page(view), View::default());
+    stage.until("the waveform", |s| s.has("Selection from"));
+    assert!(stage.has("Waveform"));
+}
+
 /// `SPYGLASS_SHOTS=<folder>` keeps the pictures.
 #[test]
 fn pictures_of_the_page() {

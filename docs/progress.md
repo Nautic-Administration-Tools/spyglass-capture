@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Built on 26 December 2026, not released, not committed, not tried live:** deleting from the history also deletes what was read; several captures can be deleted at once, and all older than a number of months; `spyglass-ai tidy` clears every two weeks what was deleted outside Spyglass; an About page with the changelog and a link for coffee, opened by **Coffee** in the editor. Ko-fi has no way for programs to post, so a post is written by hand with each release.
+**Built on 26 December 2026, not released, not tried live:** deleting from the history also deletes what was read; several captures can be deleted at once, and all older than a number of months; `spyglass-ai tidy` clears every two weeks what was deleted outside Spyglass; an About page with the changelog and a link for coffee, opened by **Coffee** in the editor. Ko-fi has no way for programs to post, so a post is written by hand with each release.
+
+**Also built on 26 December 2026, not tried live:** one page of help with a search, made by `scripts/help.ps1` from the user guide while packaging, and opened from the tray menu, the capture bar, the editor and the window of Spyglass; **Buy me a coffee** beside it; and **Show in editor** as the main way to open a recording, video or document. Tested offscreen, and the page was looked at in Edge.
 
 **Version 0.4.1-alpha was released on 26 December 2026**, unsigned. It holds everything below that says "not tried live".
 

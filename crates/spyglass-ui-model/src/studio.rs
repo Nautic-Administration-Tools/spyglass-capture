@@ -239,6 +239,7 @@ pub fn right_of(command: CommandId) -> Right {
         | C::OpenWork
         | C::OpenRules
         | C::OpenSettings
+        | C::OpenHelp
         | C::OpenLogFolder => Right::Look,
         // Sending away, writing files anywhere and ending the program stay with the user.
         C::SaveAs | C::Share | C::Quit => Right::Never,

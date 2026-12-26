@@ -304,7 +304,12 @@ impl App {
         let event = match outcome {
             Outcome::Continue => return,
             Outcome::Run(command) => {
-                let tasks = self.session.run(command);
+                let mut tasks = Vec::new();
+                // The browser must not open behind the overlay.
+                if command == spyglass_ui_model::commands::CommandId::OpenHelp {
+                    tasks = self.session.handle(Event::Cancelled);
+                }
+                tasks.extend(self.session.run(command));
                 return self.perform(event_loop, tasks);
             }
             Outcome::Cancelled => Event::Cancelled,

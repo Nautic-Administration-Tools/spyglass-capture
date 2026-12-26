@@ -252,9 +252,14 @@ impl PanelState {
     /// The actions for this content, from the one command list.
     pub fn actions(&self, available: Available) -> Vec<&'static Command> {
         if self.file().is_some() {
-            return [CommandId::Play, CommandId::ShowInFolder, CommandId::Copy]
-                .map(commands::get)
-                .to_vec();
+            return [
+                CommandId::Edit,
+                CommandId::Play,
+                CommandId::ShowInFolder,
+                CommandId::Copy,
+            ]
+            .map(commands::get)
+            .to_vec();
         }
         commands::in_group(Group::Result, available)
             .filter(|c| match &self.content {

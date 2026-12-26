@@ -258,6 +258,7 @@ mod tests {
                 Some(CaptureDelayed),
                 None,
                 Some(OpenHome),
+                Some(OpenHelp),
                 Some(OpenLogFolder),
                 None,
                 Some(Quit)

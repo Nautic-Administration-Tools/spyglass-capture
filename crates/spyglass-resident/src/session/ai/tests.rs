@@ -137,7 +137,7 @@ fn a_finished_transcript_is_told_for_a_while_and_its_name_can_be_undone() {
         body,
         "Now named “2026-12-26 04.39 Planning of berth 4.m4a”."
     );
-    assert_eq!(buttons, ["Open", "Copy text", "Undo name"]);
+    assert_eq!(buttons, ["Show in editor", "Copy text", "Undo name"]);
     let panel = s.flow.panel.as_ref().unwrap();
     assert_eq!(panel.closes_after, Some(std::time::Duration::from_secs(30)));
     assert!(!panel.stays());
@@ -150,9 +150,9 @@ fn a_finished_transcript_is_told_for_a_while_and_its_name_can_be_undone() {
     assert!(dir.path().join("2026-12-26 04.39 sources").is_dir());
     let result = ResultStore::new(s.paths.ai()).get(&id).unwrap();
     assert_eq!((result.original, result.earlier_name), (old, Some(new)));
-    assert_eq!(words(&s).2, ["Open", "Copy text"]);
+    assert_eq!(words(&s).2, ["Show in editor", "Copy text"]);
 
-    let tasks = press(&mut s, "Open");
+    let tasks = press(&mut s, "Show in editor");
     assert!(matches!(&tasks[..], [Task::OpenStudio(View::Edit(_))]));
     assert!(!s.flow.panel_visible);
 }

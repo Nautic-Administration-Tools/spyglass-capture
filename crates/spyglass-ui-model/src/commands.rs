@@ -35,6 +35,7 @@ pub enum CommandId {
     OpenSettings,
     OpenWork,
     OpenRules,
+    OpenHelp,
     OpenLogFolder,
     Quit,
 }
@@ -539,6 +540,17 @@ pub static COMMANDS: &[Command] = &[
         None,
         ["window", "start", "main"]
     ),
+    Command {
+        id: CommandId::OpenHelp,
+        name: "app.help",
+        label: "Help",
+        short: "Help",
+        icon: Icon::Help,
+        group: Group::Help,
+        need: Need::Nothing,
+        local_key: None,
+        synonyms: &["manual", "guide", "how", "documentation", "explain"],
+    },
     Command {
         id: CommandId::OpenLogFolder,
         name: "app.log-folder",

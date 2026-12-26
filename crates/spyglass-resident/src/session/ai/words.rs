@@ -20,6 +20,8 @@ pub(super) enum Kind {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Item {
     pub file: PathBuf,
+    /// The capture itself, which `file` is not when the text was written beside it.
+    pub original: PathBuf,
     pub result: Option<String>,
     pub problem: Option<String>,
     pub transcript: bool,
@@ -69,9 +71,12 @@ impl Notice {
                 all
             }
             Kind::Ready => vec![Button::Open(Opens::History)],
+            Kind::Beside if one => vec![Button::Edit, Button::ShowInFolder],
             Kind::Beside => vec![Button::ShowInFolder],
             Kind::Failed | Kind::NeedModel => vec![Button::Open(Opens::Work)],
             Kind::Background if failed => vec![Button::Open(Opens::Work)],
+            Kind::Background if one && first.beside => vec![Button::Edit, Button::ShowInFolder],
+            Kind::Background if one => vec![Button::Edit],
             Kind::Background if self.items.iter().all(|i| i.beside) => vec![Button::ShowInFolder],
             Kind::Background => vec![Button::Open(Opens::History)],
         }
@@ -151,7 +156,8 @@ impl Notice {
         // Good news goes by itself. What failed or needs an answer stays.
         state.closes_after = state.good.then_some(DONE_SHOWS);
         let button = |b: Button| match b {
-            Button::Edit | Button::Open(_) => (Icon::Edit, "Open"),
+            Button::Edit => (Icon::Edit, "Show in editor"),
+            Button::Open(_) => (Icon::Edit, "Open"),
             Button::ShowInFolder => (Icon::ShowInFolder, "Show in folder"),
             Button::CopyText => (Icon::Copy, "Copy text"),
             Button::UndoName => (Icon::TryAgain, "Undo name"),
