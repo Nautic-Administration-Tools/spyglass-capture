@@ -1,7 +1,9 @@
 //! Reading, describing and transcribing as jobs of the queue.
 use super::{
     answer,
-    context::{done, file_name, number, refused, Context, Done, Outcome, Reply, DATA_NOTE},
+    context::{
+        done, file_name, number, refused, Context, Done, Outcome, Reply, DATA_NOTE, SOUND_DELETED,
+    },
     files, Shared,
 };
 use crate::kind;
@@ -11,6 +13,7 @@ use spyglass_core::{
         parts::{missing, needed},
         Asked, Format, Job, Queue, State, Want, Work,
     },
+    history::Kind,
     paths::Paths,
 };
 use std::{
@@ -143,7 +146,11 @@ pub(crate) fn read_file(context: &mut Context, arguments: &Value) -> Done {
             (path, !known)
         }
         None => {
-            let path = context.entry(arguments)?.path;
+            let entry = context.entry(arguments)?;
+            if entry.kind == Kind::Transcript {
+                return Err(SOUND_DELETED.into());
+            }
+            let path = entry.path;
             (files::readable(&path, &ai, context.history()?)?, false)
         }
     };

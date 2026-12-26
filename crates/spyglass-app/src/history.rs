@@ -3,11 +3,14 @@ mod bulk;
 mod dates;
 mod delete;
 mod details;
+mod done;
 mod filters;
 mod grid;
 mod groups;
+mod handover;
 mod librarian;
 mod reading;
+mod sound;
 mod strip;
 #[cfg(test)]
 mod tests;
@@ -23,15 +26,17 @@ use crate::{
 use dates::When;
 use delete::Deleting;
 pub use details::name;
+use done::Done;
 use eframe::egui::{self, vec2, CentralPanel, Context, Key, Modifiers, Panel, Ui, Vec2};
 pub use grid::paint_mark;
 use groups::{GroupBy, Section};
+pub use handover::{copy_file, copy_image, copy_text, note_link};
 use librarian::{Librarian, News, Order, PART};
 pub use reading::undo_name;
 use spyglass_core::{
     history::{CaptureFile, Entry, History, HistoryError, Kind, Query},
     inbox::Inbox,
-    registry::{Problem, Shared},
+    registry::Problem,
 };
 use spyglass_ui_model::studio::View;
 use std::{
@@ -53,23 +58,6 @@ const SIZE: Vec2 = vec2(960.0, 660.0);
 struct Helpers {
     librarian: Librarian,
     thumbs: Thumbs,
-}
-
-/// What a background action of this window ends with.
-enum Done {
-    Said(&'static str),
-    Found(i64, PathBuf),
-    Recycled,
-    /// Many were deleted. `kept` could not go to the recycle bin and are still there.
-    Bulk {
-        removed: usize,
-        kept: usize,
-    },
-    /// The recycle bin does not take this file, for this reason.
-    NoBin(Box<Entry>, String),
-    /// The earlier name is back.
-    Renamed,
-    Nothing,
 }
 
 #[derive(Default)]
@@ -96,6 +84,8 @@ pub struct HistoryPage {
     selected: Option<(usize, i64)>,
     grid: grid::Grid,
     deleting: Option<Deleting>,
+    /// The question before an audio file goes.
+    sound: Option<sound::SoundQuestion>,
     bulk: Option<bulk::Bulk>,
     work: Work<Done>,
     /// Files on their way to the recycle bin. Each one must also leave the list.
@@ -126,6 +116,8 @@ impl HistoryPage {
             from_ms: self.when.start_ms(now, services.local_minutes),
             before_ms: None,
             kinds: match self.kind {
+                // A transcript that is left still is the recording to the user.
+                Some(Kind::Audio) => vec![Kind::Audio, Kind::Transcript],
                 Some(kind) => vec![kind],
                 None => self.strip.kinds(),
             },
@@ -221,44 +213,8 @@ impl HistoryPage {
             self.take(news);
         }
         self.hear_work();
-    }
-
-    fn hear_work(&mut self) {
-        let recycled = self.recycling.iter_mut().map(Work::take);
-        let results: Vec<_> = [self.work.take(), self.finding.take()]
-            .into_iter()
-            .chain(recycled)
-            .flatten()
-            .collect();
-        self.recycling.retain(Work::is_running);
-        for result in results {
-            match result {
-                Ok(Done::Said(text)) => self.notice.set(text),
-                Ok(Done::Found(id, path)) => self.ask(Order::Found(id, path)),
-                Ok(Done::Recycled) => {
-                    self.reload();
-                    self.notice.set("The capture is in the recycle bin.");
-                }
-                Ok(Done::Bulk { removed, kept }) => {
-                    self.reload();
-                    self.ask(Order::Results);
-                    let done = format!("{removed} removed from the history.");
-                    if kept == 0 {
-                        self.notice.set(done);
-                    } else {
-                        self.trouble = Some(format!(
-                            "{done} {kept} could not go to the recycle bin. They are still there."
-                        ));
-                    }
-                }
-                Ok(Done::NoBin(entry, why)) => {
-                    self.deleting = Some(Deleting::for_good(*entry, why));
-                }
-                Ok(Done::Renamed) => self.after_renaming(),
-                Ok(Done::Nothing) => {}
-                Err(problem) => self.trouble = Some(problem.message),
-            }
-        }
+        // Here, so that it shows in the editor too when the strip is hidden.
+        self.ask_sound(ctx, services);
     }
 
     fn take(&mut self, news: News) {
@@ -293,6 +249,7 @@ impl HistoryPage {
                 self.parts.insert(index, part.entries);
             }
             News::Older(time_ms, old) => self.hear_older(time_ms, old),
+            News::WithTranscript(all) => self.hear_with_transcript(all),
             News::Facets(facets) => self.reading.facets = facets,
             News::Located(file, place) => self.strip.located(&file, place),
             News::Changed => {
@@ -328,6 +285,18 @@ impl HistoryPage {
             Act::Copy if entry.kind != Kind::Image => Act::CopyFile,
             other => other,
         };
+        // The file of a transcript is gone on purpose.
+        if entry.kind == Kind::Transcript {
+            match act {
+                Act::CopyFile => {
+                    self.notice
+                        .set("There is no file to copy. Open it and choose Copy text.");
+                    return None;
+                }
+                Act::Play | Act::Share | Act::ShowInFolder | Act::Find => return None,
+                _ => {}
+            }
+        }
         match act {
             Act::Text => {
                 self.toggle_text();
@@ -397,6 +366,7 @@ impl HistoryPage {
             Act::Pin => self.ask(Order::Pin(entry.id, !entry.pinned)),
             Act::Delete if self.reading.marked.len() > 1 => self.delete_chosen(),
             Act::Delete => self.deleting = Some(Deleting::new(entry)),
+            Act::DeleteSound => self.sound = Some(sound::SoundQuestion::new(entry)),
             Act::Text | Act::UndoName => {}
         }
         None
@@ -413,7 +383,8 @@ impl HistoryPage {
     }
 
     fn shortcuts(&mut self, ctx: &Context) -> Option<Act> {
-        if self.deleting.is_some() || self.bulk.is_some() || !self.grid.has_focus {
+        let asking = self.deleting.is_some() || self.sound.is_some() || self.bulk.is_some();
+        if asking || !self.grid.has_focus {
             return None;
         }
         let copy = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
@@ -426,9 +397,9 @@ impl HistoryPage {
         }
     }
 
-    fn is_missing(&self, id: i64) -> bool {
-        let known = self.helpers.as_ref().and_then(|h| h.thumbs.known(id));
-        matches!(known, Some(thumbs::Thumb::Missing))
+    fn is_missing(&self, entry: &Entry) -> bool {
+        let known = self.helpers.as_ref().and_then(|h| h.thumbs.known(entry.id));
+        entry.kind != Kind::Transcript && matches!(known, Some(thumbs::Thumb::Missing))
     }
 
     fn is_edited(&self, id: i64) -> bool {
@@ -453,6 +424,8 @@ enum Act {
     /// Shows or hides "Text and tags".
     Text,
     UndoName,
+    /// The sound goes and the transcript stays.
+    DeleteSound,
 }
 
 impl HistoryPage {
@@ -558,7 +531,8 @@ impl Page for HistoryPage {
             return Leave::Wait;
         }
         // It failed, or it needs another answer. The user must see that first.
-        let news = self.trouble.is_some() || self.deleting.is_some();
+        let asking = self.deleting.is_some() || self.sound.is_some();
+        let news = self.trouble.is_some() || asking;
         match std::mem::take(&mut self.leaving) && news {
             true => Leave::No,
             false => Leave::Yes,
@@ -568,50 +542,6 @@ impl Page for HistoryPage {
     fn stays(&mut self) {
         self.leaving = false;
     }
-}
-
-pub fn copy_image(services: &Services, picture: &Finished) -> Result<(), Problem> {
-    let copied = services.clipboard.set_image(&picture.image);
-    copied.map_err(|e| {
-        let text = "The clipboard is in use by another program. Try again.";
-        Problem::new(text, format!("{e:#}"))
-    })
-}
-
-pub fn copy_file(services: &Services, file: &Path) -> Result<(), Problem> {
-    let copied = services.clipboard.set_file(file);
-    copied.map_err(|e| {
-        let text = "The file could not be copied. Try again.";
-        Problem::new(text, format!("{e:#}"))
-    })
-}
-
-pub fn copy_text(services: &Services, text: &str) -> Result<(), Problem> {
-    let copied = services.clipboard.set_text(text);
-    copied.map_err(|e| {
-        let text = "The clipboard is in use by another program. Try again.";
-        Problem::new(text, format!("{e:#}"))
-    })
-}
-
-/// Remembers the link of a shared capture. A capture that is not in the history is no problem.
-/// One that was just taken can still wait in the inbox.
-pub fn note_link(services: &Services, file: &Path, shared: &Shared) -> Result<(), HistoryError> {
-    let history = History::open(&services.paths.history_file())?;
-    history.take_in(&Inbox::new(services.paths.inbox()))?;
-    history.take_in_results(&crate::ai::results(services))?;
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let query = Query {
-        text: name.into_owned(),
-        ..Query::default()
-    };
-    let found = history.page(&query, 0, 200)?;
-    for entry in found.entries.iter().filter(|e| e.path == file) {
-        let (link, delete) = (shared.link.as_deref(), shared.delete_link.as_deref());
-        history.set_shared(entry.id, link, delete)?;
-    }
-    services.edits_changed();
-    Ok(())
 }
 
 /// The capture of a file. One that was just made can still wait in the inbox.
@@ -625,5 +555,13 @@ pub fn entry_of(services: &Services, file: &Path) -> Result<Option<Entry>, Histo
         ..Query::default()
     };
     let found = history.page(&query, 0, 200)?;
-    Ok(found.entries.into_iter().find(|e| e.path == file))
+    let found = found.entries.into_iter().find(|e| e.path == file);
+    match found {
+        // The sound came back from the recycle bin, so this is a recording again.
+        Some(entry) if entry.kind == Kind::Transcript && file.exists() => {
+            history.find_sound(entry.id, &crate::ai::results(services))?;
+            history.get(entry.id)
+        }
+        other => Ok(other),
+    }
 }

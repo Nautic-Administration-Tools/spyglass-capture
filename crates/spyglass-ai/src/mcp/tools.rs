@@ -92,6 +92,16 @@ macro_rules! tool {
     };
 }
 
+/// Of `search_captures`.
+const KINDS: &[&str] = &[
+    "image",
+    "video",
+    "animation",
+    "audio",
+    "document",
+    "transcript",
+];
+
 static TOOLS: &[Tool] = &[
     tool!(
         "search_captures",
@@ -109,8 +119,9 @@ static TOOLS: &[Tool] = &[
             (
                 "kind",
                 one_of(
-                    "Only this kind.",
-                    &["image", "video", "animation", "audio", "document"]
+                    "Only this kind. transcript: only the transcript is left, the audio file was \
+                     deleted. audio gives these too.",
+                    KINDS
                 ),
                 false
             ),

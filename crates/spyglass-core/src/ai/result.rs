@@ -1,6 +1,7 @@
 //! What was read, described or heard in one file. The words of the machine and the corrections of
 //! the user are kept side by side, so neither is ever lost.
 use super::voices::Voice;
+use crate::inbox::NewEntry;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -171,6 +172,9 @@ pub struct Result {
     pub written: BTreeMap<String, String>,
     /// The name of the original before Spyglass gave it a better one.
     pub earlier_name: Option<PathBuf>,
+    /// The capture that this is left of: the user deleted the sound and kept the transcript.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<NewEntry>,
 }
 
 pub const VERSION: u32 = 1;

@@ -1,27 +1,26 @@
 //! The whole history as a strip under the editor. It draws only the tiles in view and reads the
 //! list in parts while scrolling.
-use super::{
-    dates, delete::Deleting, details, grid, librarian::Order, thumbs::Thumb, Act, HistoryPage,
-};
+use super::{delete::Deleting, librarian::Order, Act, HistoryPage};
 use crate::{
-    recovery::is_same,
     services::Services,
     theme::{
         self, color, controls,
-        widgets::{chosen_mark, show_focus, Action, Look},
+        widgets::{Action, Look},
         RADIUS,
     },
 };
 use eframe::egui::{
-    self, pos2, vec2, Align, Align2, Context, EventFilter, FontId, Id, Key, Layout, Modifiers,
-    Popup, Rect, Role, ScrollArea, Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    self, pos2, vec2, Align, Context, Key, Layout, Modifiers, Rect, ScrollArea, Ui, Vec2,
 };
 use spyglass_core::history::{Entry, Kind};
-use spyglass_ui_model::{commands::CommandId, icons::Icon};
+use spyglass_ui_model::icons::Icon;
+mod tile;
+
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tile::tile_id;
 
 const TILE: Vec2 = vec2(108.0, 80.0);
 /// In a low window, without the name.
@@ -46,14 +45,17 @@ enum Show {
     Pictures,
     Videos,
     Audio,
+    /// Only what is left without its audio.
+    Transcripts,
 }
 
 impl Show {
-    const ALL: [(Self, &'static str); 4] = [
+    const ALL: [(Self, &'static str); 5] = [
         (Self::All, "All"),
         (Self::Pictures, "Pictures"),
         (Self::Videos, "Videos"),
         (Self::Audio, "Audio"),
+        (Self::Transcripts, "Transcripts"),
     ];
 
     /// What to say when the history has none of these.
@@ -63,6 +65,9 @@ impl Show {
             Self::Pictures => "No pictures yet. Choose All to see the rest.",
             Self::Videos => "No videos yet. Choose All to see the rest.",
             Self::Audio => "No audio recordings yet. Choose All to see the rest.",
+            Self::Transcripts => {
+                "No transcripts without their audio yet. Choose All to see the rest."
+            }
         }
     }
 }
@@ -73,6 +78,8 @@ pub enum RecordingAction {
     Play,
     ShowInFolder,
     CopyFile,
+    /// Keeps only the transcript.
+    DeleteSound,
 }
 
 /// What the editor window does with a tile.
@@ -81,6 +88,8 @@ pub enum Picked {
     Hide,
     /// The file of this capture went to the recycle bin, or was deleted.
     Gone(PathBuf),
+    /// The sound of this recording is gone and its transcript is left.
+    OnlyTranscript(PathBuf),
 }
 
 #[derive(Default)]
@@ -107,16 +116,33 @@ pub struct Strip {
     marked: Option<usize>,
     /// The file that a question about deleting is about.
     deleted: Option<PathBuf>,
+    /// A transcript that the user chose to delete. It has no file to watch for.
+    gone: Option<PathBuf>,
+    /// A recording that lost its audio file just now.
+    silenced: Option<PathBuf>,
 }
 
 impl Strip {
+    pub(super) fn forget_question(&mut self) {
+        self.deleted = None;
+    }
+
+    pub(super) fn gone(&mut self, file: PathBuf) {
+        self.gone = Some(file);
+    }
+
+    pub(super) fn only_transcript(&mut self, file: PathBuf) {
+        self.silenced = Some(file);
+    }
+
     /// Empty: every kind.
     pub(super) fn kinds(&self) -> Vec<Kind> {
         match self.show {
             Show::All => Vec::new(),
             Show::Pictures => vec![Kind::Image],
             Show::Videos => vec![Kind::Video, Kind::Animation],
-            Show::Audio => vec![Kind::Audio],
+            Show::Audio => vec![Kind::Audio, Kind::Transcript],
+            Show::Transcripts => vec![Kind::Transcript],
         }
     }
 
@@ -148,7 +174,7 @@ impl HistoryPage {
 
     /// A question about deleting is in front.
     pub fn is_asking(&self) -> bool {
-        self.deleting.is_some()
+        self.deleting.is_some() || self.sound.is_some()
     }
 
     /// What an action of the strip has to say, once.
@@ -195,6 +221,7 @@ impl HistoryPage {
             RecordingAction::Play => Act::Play,
             RecordingAction::ShowInFolder => Act::ShowInFolder,
             RecordingAction::CopyFile => Act::CopyFile,
+            RecordingAction::DeleteSound => Act::DeleteSound,
         };
         self.act_on(ctx, services, entry.clone(), act);
     }
@@ -226,8 +253,8 @@ impl HistoryPage {
         if !low {
             let mut searched = false;
             ui.horizontal(|ui| {
-                // The four kinds and "Hide" take the rest.
-                let room = ui.available_width() - 370.0;
+                // The five choices and "Hide" take the rest.
+                let room = ui.available_width() - 465.0;
                 if room > 330.0 {
                     controls::muted(ui, "Recent captures");
                     ui.add_space(6.0);
@@ -280,7 +307,7 @@ impl HistoryPage {
                 ui.vertical(|ui| {
                     hide(ui, &mut picked);
                     let options = Show::ALL.map(|(show, label)| (show, label.to_owned()));
-                    controls::dropdown(ui, "Show", 62.0, &mut show, &options);
+                    controls::dropdown(ui, "Show", 84.0, &mut show, &options);
                 });
                 ui.vertical(|ui| self.list(ui, services, total, &mut picked))
                     .inner
@@ -293,7 +320,8 @@ impl HistoryPage {
         let document = |e: &Entry| e.kind == Kind::Document;
         match act {
             Some(Act::Delete) if !self.selected_entry().is_some_and(document) => {
-                self.strip.deleted = self.selected_entry().map(|e| e.path.clone());
+                let with_file = self.selected_entry().filter(|e| e.kind != Kind::Transcript);
+                self.strip.deleted = with_file.map(|e| e.path.clone());
                 self.deleting = self.selected_entry().cloned().map(Deleting::new);
             }
             Some(act) => {
@@ -306,6 +334,10 @@ impl HistoryPage {
             if let Some(file) = self.strip.deleted.take_if(|file| !file.exists()) {
                 picked = Some(Picked::Gone(file));
             }
+        }
+        if picked.is_none() {
+            let gone = self.strip.gone.take().map(Picked::Gone);
+            picked = gone.or_else(|| self.strip.silenced.take().map(Picked::OnlyTranscript));
         }
         picked
     }
@@ -430,192 +462,4 @@ impl HistoryPage {
         self.strip.offset = output.state.clamped_offset().x;
         act
     }
-
-    fn strip_tile(
-        &mut self,
-        ui: &mut Ui,
-        services: &Services,
-        rect: Rect,
-        entry: &Entry,
-        index: usize,
-        stop: bool,
-    ) -> Option<Act> {
-        let id = tile_id(entry.id);
-        // One stop for Tab, and arrow keys for the rest.
-        let sense = match stop || self.strip.focus == Some(index) {
-            true => Sense::click(),
-            false => Sense::CLICK,
-        };
-        let response = ui.interact(rect, id, sense);
-        if self.strip.focus == Some(index) {
-            self.strip.focus = None;
-            response.request_focus();
-            self.selected = Some((index, entry.id));
-        }
-        let current = self.strip.current.as_deref().is_some_and(|file| {
-            // Only a file with this name is worth a look at the disk.
-            entry.path == file
-                || entry.path.file_name() == file.file_name() && is_same(&entry.path, file)
-        });
-        if current {
-            self.strip.marked = Some(index);
-        }
-        let thumb = self.helpers.as_mut()?.thumbs.get(entry.id, &entry.path);
-        let name = details::name(entry);
-        let when = dates::text(entry.time_ms, (services.now_ms)(), services.local_minutes);
-        let what = match entry.kind {
-            Kind::Video => "video",
-            Kind::Audio => "audio recording",
-            Kind::Document => "document",
-            _ => "capture",
-        };
-        let missing = matches!(thumb, Thumb::Missing);
-        let gone = if missing { ", file not found" } else { "" };
-        let spoken = format!("Recent {what}: {name}, {when}{gone}");
-        response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::Button, true, &spoken);
-            info.selected = Some(current);
-            info
-        });
-        if response.has_focus() {
-            let arrows = EventFilter {
-                horizontal_arrows: true,
-                ..EventFilter::default()
-            };
-            ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
-        }
-        // The menu key, and Shift+F10 as everywhere in Windows.
-        let by_key = response.has_focus()
-            && ui.input_mut(|i| {
-                i.consume_key(Modifiers::SHIFT, Key::F10)
-                    | i.consume_key(Modifiers::NONE, Key::Menu)
-            });
-        if response.clicked() || response.secondary_clicked() {
-            response.request_focus();
-        }
-        if response.has_focus() || response.clicked() || response.secondary_clicked() {
-            self.selected = Some((index, entry.id));
-        }
-        paint(ui, rect, &thumb, entry, &name, current, response.hovered());
-        show_focus(ui, &response, rect);
-        let mut act = response.clicked().then_some(Act::Edit);
-        if by_key {
-            self.strip.menu_by_key = Some(entry.id);
-            self.strip.menu_start = true;
-        } else if response.secondary_clicked() {
-            self.strip.menu_by_key = None;
-        }
-        let mut popup = Popup::context_menu(&response);
-        if by_key {
-            popup = popup.open_memory(Some(SetOpenCommand::Bool(true)));
-        }
-        if self.strip.menu_by_key == Some(entry.id) {
-            popup = popup.anchor(rect);
-        }
-        popup.show(|ui| act = menu(ui, entry, missing, &mut self.strip.menu_start).or(act));
-        response.on_hover_text(spoken);
-        act
-    }
-}
-
-fn tile_id(entry: i64) -> Id {
-    Id::unique(("recent capture", entry))
-}
-
-/// `start` gives the first item the keyboard, for a menu that a key opened.
-fn menu(ui: &mut Ui, entry: &Entry, missing: bool, start: &mut bool) -> Option<Act> {
-    ui.set_min_width(170.0);
-    let mut all = Vec::new();
-    if missing {
-        all.push((Act::Find, Icon::Folder, "Show where it is now"));
-    } else {
-        if entry.kind == Kind::Image {
-            let copy = spyglass_ui_model::commands::get(CommandId::Copy);
-            all.push((Act::Copy, copy.icon, copy.label));
-        }
-        if entry.kind == Kind::Document {
-            all.push((Act::Play, Icon::Play, "Open"));
-        } else if entry.kind != Kind::Image {
-            all.push((Act::Play, Icon::Play, "Play"));
-            all.push((Act::CopyFile, Icon::Copy, "Copy file"));
-        }
-        all.push((Act::ShowInFolder, Icon::Folder, "Show file"));
-    }
-    match entry.kind {
-        Kind::Document => all.push((Act::Delete, Icon::Close, "Remove from history")),
-        _ => all.push((Act::Delete, Icon::Delete, "Delete")),
-    }
-    let mut act = None;
-    for (at, (offer, icon, label)) in all.into_iter().enumerate() {
-        let item = Action::new(icon, label).look(Look::Quiet).show(ui);
-        // The first pass of a menu only measures it.
-        if at == 0 && *start && !ui.is_sizing_pass() {
-            item.request_focus();
-            *start = false;
-        }
-        if item.clicked() {
-            act = Some(offer);
-            ui.close();
-        }
-    }
-    act
-}
-
-fn paint(
-    ui: &Ui,
-    rect: Rect,
-    thumb: &Thumb,
-    entry: &Entry,
-    name: &str,
-    current: bool,
-    hovered: bool,
-) {
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
-    let p = theme::current(ui.ctx());
-    let line = match (current, hovered) {
-        (true, _) => Stroke::new(2.5, color(p.accent)),
-        (_, true) => Stroke::new(1.0, color(p.accent)),
-        _ => Stroke::new(1.0, color(p.border)),
-    };
-    let fill = if current { p.hover } else { p.surface };
-    ui.painter()
-        .rect(rect, RADIUS, color(fill), line, StrokeKind::Inside);
-    // A low tile has no room for the name. It is still spoken and shown on hover.
-    let named = rect.height() >= TILE.y;
-    let mut inside = rect.shrink(4.0);
-    if named {
-        inside.set_bottom(rect.bottom() - 18.0);
-    }
-    match (entry.kind, thumb) {
-        (_, Thumb::Missing) => missing(ui, inside),
-        (Kind::Video, _) => grid::paint_play(ui, inside, p),
-        (Kind::Audio, _) => grid::paint_audio(ui, inside, p),
-        (Kind::Document, _) => grid::paint_document(ui, inside, p),
-        (_, Thumb::NoPicture) => missing(ui, inside),
-        _ => grid::paint_thumb(ui, inside, thumb, p),
-    }
-    if current {
-        chosen_mark(ui, rect, p);
-    }
-    if !named {
-        return;
-    }
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        name.into(),
-        FontId::proportional(11.0),
-        color(p.text),
-    );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 10.0);
-    let text = ui.painter().layout_job(job);
-    let at = pos2(rect.center().x, rect.bottom() - 9.0);
-    let area = Align2::CENTER_CENTER.anchor_size(at, text.size());
-    ui.painter().galley(area.min, text, color(p.text));
-}
-
-/// Words do not fit in a tile this small.
-fn missing(ui: &Ui, area: Rect) {
-    let at = Rect::from_center_size(area.center(), Vec2::splat(22.0));
-    theme::icons::paint(ui.painter(), at, Icon::Missing, theme::current(ui.ctx()));
 }

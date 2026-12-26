@@ -31,6 +31,8 @@ A block has a `kind`:
 | `list` | `items` |
 | `table` | `head` (whether the first row is the head), `rows` (every row has the same number of cells) |
 
+The result file that Spyglass keeps for itself (`ai/results/<id>.json`) also has `kept` when the user deleted the audio and kept the transcript: the capture that is left. It is not in the exported files.
+
 Corrections of the user are in the file; what the machine first found stays in Spyglass. Voice prints also stay in Spyglass and are in none of these files.
 
 ## Markdown

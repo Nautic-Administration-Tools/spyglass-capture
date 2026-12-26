@@ -17,6 +17,8 @@ pub enum Kind {
     Audio,
     /// A PDF or another file from outside that was read. Spyglass cannot show it itself.
     Document,
+    /// What is left of an audio recording after its file was deleted. The path is where that was.
+    Transcript,
 }
 
 impl Kind {
@@ -28,6 +30,7 @@ impl Kind {
             Self::Animation => "animation",
             Self::Audio => "audio",
             Self::Document => "document",
+            Self::Transcript => "transcript",
         }
     }
     #[cfg(feature = "history")]
@@ -37,6 +40,7 @@ impl Kind {
             "animation" => Self::Animation,
             "audio" => Self::Audio,
             "document" => Self::Document,
+            "transcript" => Self::Transcript,
             _ => Self::Image,
         }
     }

@@ -79,6 +79,7 @@ fn type_name(kind: Kind) -> &'static str {
         Kind::Animation => "Animations",
         Kind::Audio => "Audio",
         Kind::Document => "Documents",
+        Kind::Transcript => "Transcripts",
     }
 }
 

@@ -28,7 +28,7 @@ Read the [user guide](docs/user-guide.md). Spyglass has the same text as a page 
 - **Turn speech into text, on your own computer.** Transcripts in Dutch, German, French, Spanish, English and Italian, and recordings that get a name from what was said. It tells speakers apart, and knows a voice again after you gave it a name.
 - **Edit sound.** See the waves, cut pieces out, and save the rest as a new recording.
 - **Read pictures and PDF files.** Text with headings, tables and page numbers as Markdown, JSON or XML, also with a right click in Explorer, or by itself for the folders you choose.
-- **Find it again.** Search the history by title, program, date, text, tag or category. Delete several captures at once, or all that are older than you choose.
+- **Find it again.** Search the history by title, program, date, text, tag or category. Delete several captures at once, or all that are older than you choose. Delete the audio of a recording and keep its transcript.
 - **Work with an AI assistant.** Claude, Codex and others can use Spyglass, when you allow it.
 - **Share where you want.** A folder, or a server of your own. ShareX `.sxcu` files work, and plugins can add more.
 - **Small.** One little program waits in the tray. The editor and the recorder run only when you use them.

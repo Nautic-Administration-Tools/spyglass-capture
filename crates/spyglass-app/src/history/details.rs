@@ -28,6 +28,7 @@ pub fn facts(entry: &Entry, services: &Services, edited: bool) -> String {
         Kind::Video => facts.push("Video".into()),
         Kind::Animation => facts.push("Animation".into()),
         Kind::Document => facts.push("Document".into()),
+        Kind::Transcript => facts.push("Transcript, without the audio file".into()),
         Kind::Image => {}
     }
     if entry.kind != Kind::Audio && entry.width > 0 {
@@ -78,7 +79,9 @@ fn offers(
     };
     let mut all = Vec::new();
     let mut add = |act, (icon, label)| all.push((act, icon, label));
-    if missing {
+    if entry.kind == Kind::Transcript {
+        add(Act::Edit, (Icon::Edit, "Show in editor"));
+    } else if missing {
         add(Act::Find, (Icon::Folder, "Show where it is now"));
     } else {
         if entry.kind == Kind::Video {
@@ -111,6 +114,10 @@ fn offers(
         }
         if entry.kind == Kind::Audio {
             add(Act::CopyFile, (Icon::Copy, "Copy file"));
+        }
+        // What was read may have no lines. The deleting refuses that.
+        if entry.kind == Kind::Audio && entry.read.is_some() {
+            add(Act::DeleteSound, (Icon::Delete, "Delete audio file"));
         }
     }
     if entry.link.is_some() {
@@ -161,7 +168,7 @@ impl HistoryPage {
             }
             return None;
         };
-        let missing = self.is_missing(entry.id);
+        let missing = self.is_missing(&entry);
         let edited = self.is_edited(entry.id);
         let mut act = None;
         controls::one_line(ui, &name(&entry), true);
@@ -197,7 +204,7 @@ impl HistoryPage {
             }
             controls::one_line(ui, &line.join("  ·  "), false);
         }
-        let renamed = self.is_renamed(entry.id);
+        let renamed = self.is_renamed(entry.id) && entry.kind != Kind::Transcript;
         ui.horizontal_wrapped(|ui| {
             let offered = offers(&entry, missing, edited, renamed);
             for (i, (offer, icon, label)) in offered.into_iter().enumerate() {

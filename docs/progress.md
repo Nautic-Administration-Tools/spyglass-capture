@@ -2,7 +2,15 @@
 
 ## Resume here
 
-**Built on 26 December 2026, not released, not tried live:** deleting from the history also deletes what was read; several captures can be deleted at once, and all older than a number of months; `spyglass-ai tidy` clears every two weeks what was deleted outside Spyglass; an About page with the changelog and a link for coffee, opened by **Coffee** in the editor. Ko-fi has no way for programs to post, so a post is written by hand with each release.
+**Version 0.5.0-alpha was released on 26 December 2026**, unsigned, with everything that was built after 0.4.1.
+
+**Keeping only the transcript, built on 26 December 2026, not tried live.** The plan is in [transcripts-only-plan.md](transcripts-only-plan.md). **Delete audio file** is in the editor, the history and the menu of a tile; **Clean up...** does it for all recordings that have a transcript; the filters are **Audio** (both) and **Transcripts** (only those left). Tested offscreen: the question, the recycle bin that fails or is not there, the separate files, marked recordings, a file that comes back, a new history, and the tidy run. The pictures of the windows were inspected.
+
+While testing this, two threads that took in the same results at once got "database is locked" at once, so the editor sometimes did not open a recording. Taking in results now asks for the right to write first. The test `two_windows_can_take_in_the_same_results_at_once` failed before and passes now.
+
+`the_dialog_gives_the_path_or_nothing` (the file dialog of Windows on a private desktop) fails on the computer of the maintainer since the evening of 26 December, also with builds of 24 December that passed then. So it is the state of that computer and not a change in Spyglass. The cause is not known.
+
+**Built on 26 December 2026, not tried live:** deleting from the history also deletes what was read; several captures can be deleted at once, and all older than a number of months; `spyglass-ai tidy` clears every two weeks what was deleted outside Spyglass; an About page with the changelog and a link for coffee, opened by **Coffee** in the editor. Ko-fi has no way for programs to post, so a post is written by hand with each release.
 
 **Also built on 26 December 2026, not tried live:** one page of help with a search, made by `scripts/help.ps1` from the user guide while packaging, and opened from the tray menu, the capture bar, the editor and the window of Spyglass; **Buy me a coffee** beside it; and **Show in editor** as the main way to open a recording, video or document. Tested offscreen, and the page was looked at in Edge.
 

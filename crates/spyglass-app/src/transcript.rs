@@ -65,6 +65,11 @@ pub struct Transcript {
     notice: Option<String>,
     /// The line that was in view while playing.
     followed: Option<usize>,
+    /// The sound was deleted, so nothing that needs it is offered.
+    only: bool,
+    /// There are lines and no job is left, as last seen.
+    ready: bool,
+    lost_sound: bool,
 }
 
 impl Transcript {
@@ -88,7 +93,26 @@ impl Transcript {
             exporting: Background::default(),
             notice: None,
             followed: None,
+            only: false,
+            ready: false,
+            lost_sound: false,
         }
+    }
+
+    /// For a recording of which only the transcript is left.
+    pub fn without_sound(mut self) -> Self {
+        self.only = true;
+        self
+    }
+
+    /// The transcript is finished, so it can do without the sound.
+    pub fn is_ready(&self) -> bool {
+        self.ready
+    }
+
+    /// The sound was deleted since this page is open.
+    pub fn lost_sound(&self) -> bool {
+        self.lost_sound
     }
 
     /// The file got another name, from what was said in it.
@@ -101,6 +125,7 @@ impl Transcript {
         self.file = file;
         self.watch = None;
         self.notice = None;
+        self.ready = false;
     }
 
     /// The id of the result when the file got its name from what was said, so that the earlier
@@ -169,16 +194,18 @@ impl Transcript {
         around: Around<'_>,
     ) -> Option<u64> {
         let ctx = ui.ctx().clone();
+        let only = self.only;
         let watch = self.watch.get_or_insert_with(|| {
             let (services, file) = (services.clone(), self.file.clone());
             let mut known: Option<String> = None;
             Watch::start(&ctx, Duration::from_secs(1), move || {
-                let seen = state::look(&services, &file, known.as_deref());
+                let seen = state::look(&services, &file, known.as_deref(), only);
                 known = seen.result.as_ref().map(|r| r.id.clone()).or(known.take());
                 seen
             })
         });
         let seen = watch.latest().cloned();
+        self.lost_sound = seen.as_ref().is_some_and(|s| s.lost_sound);
         let result = seen.as_ref().and_then(|s| s.result.as_ref());
         self.result = result.map(|r| (r.id.clone(), r.earlier_name.is_some()));
         self.services = Some(services.clone());
@@ -222,16 +249,26 @@ impl Transcript {
             .result
             .as_ref()
             .filter(|r| !r.shown().segments.is_empty());
-        match &seen.job {
+        let ready = lines.is_some() && seen.job.is_none();
+        // The buttons above were drawn before this was known.
+        if std::mem::replace(&mut self.ready, ready) != ready {
+            ctx.request_repaint();
+        }
+        // Without the sound there is nothing to listen to again.
+        let job = seen.job.as_ref().filter(|_| !only);
+        match job {
             Some((state, job)) => {
                 let waiting = state::waiting(services, &seen, job);
                 self.job(ui, services, *state, job, &seen.running, waiting);
+            }
+            None if lines.is_none() && only => {
+                muted(ui, "There are no lines in this transcript.");
             }
             None if lines.is_none() => self.offer(ui, services, seen.result.is_some()),
             None => {}
         }
         let result = lines?;
-        self.lines(ui, services, result, around, seen.job.is_none())
+        self.lines(ui, services, result, around, !only && seen.job.is_none())
     }
 
     fn work(&self, services: &Services, was_done: bool) -> Work {

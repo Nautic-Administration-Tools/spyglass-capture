@@ -12,6 +12,8 @@ pub struct Old {
     pub id: i64,
     pub path: PathBuf,
     pub kind: Kind,
+    /// Size of the file when it was added.
+    pub bytes: u64,
 }
 
 /// Whether the file was deleted. A disk or share that is away now says nothing about it.
@@ -57,8 +59,8 @@ impl History {
         self.list("time_ms < ?1 AND NOT pinned ORDER BY id", [time_ms])
     }
 
-    fn list(&self, filter: &str, values: impl rusqlite::Params) -> Result<Vec<Old>> {
-        let sql = format!("SELECT id, path, kind FROM captures WHERE {filter}");
+    pub(super) fn list(&self, filter: &str, values: impl rusqlite::Params) -> Result<Vec<Old>> {
+        let sql = format!("SELECT id, path, kind, bytes FROM captures WHERE {filter}");
         let read = || {
             let mut select = self.db.prepare(&sql)?;
             let rows = select.query_map(values, |row| {
@@ -66,6 +68,7 @@ impl History {
                     id: row.get(0)?,
                     path: row.get::<_, String>(1)?.into(),
                     kind: Kind::from_str(&row.get::<_, String>(2)?),
+                    bytes: row.get::<_, i64>(3)?.max(0) as u64,
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -88,7 +91,9 @@ impl History {
         )?;
         let mut gone = Vec::new();
         for old in &some {
-            if is_gone(&old.path) && !self.get(old.id)?.is_some_and(|e| e.pinned) {
+            // A transcript that is left has no file, and nobody should miss it.
+            let is_expected = old.kind == Kind::Transcript;
+            if !is_expected && is_gone(&old.path) && !self.get(old.id)?.is_some_and(|e| e.pinned) {
                 gone.push(old.id);
             }
         }
@@ -98,7 +103,8 @@ impl History {
 
     /// Deletes what was read of files that were deleted and have no entry.
     pub fn tidy_results(&self, results: &ResultStore) -> Result<()> {
-        let all = results.all().into_iter().map(|r| r.original);
+        let all = results.all().into_iter();
+        let all = all.filter(|r| r.kept.is_none()).map(|r| r.original);
         self.forget_files(all.filter(|p| is_gone(p)).collect(), results)
     }
 }

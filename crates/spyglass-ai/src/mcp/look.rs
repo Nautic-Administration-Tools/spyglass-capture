@@ -50,22 +50,30 @@ fn kind(name: &str) -> Result<Kind, String> {
         Kind::Animation,
         Kind::Audio,
         Kind::Document,
+        Kind::Transcript,
     ]
     .into_iter()
     .find(|k| kind_name(*k) == name)
-    .ok_or_else(|| format!("\"{name}\" is not a kind: image, video, animation, audio, document."))
+    .ok_or_else(|| {
+        format!("\"{name}\" is not a kind: image, video, animation, audio, document, transcript.")
+    })
 }
 
 pub(crate) fn search(context: &mut Context, arguments: &Value) -> Done {
     let text = |name: &str| arguments[name].as_str().map(str::to_owned);
     let day = |name: &str| text(name).map(|d| day_start(&d)).transpose();
+    let mut kinds: Vec<_> = text("kind")
+        .map(|k| kind(&k))
+        .transpose()?
+        .into_iter()
+        .collect();
+    // As in the app: what is left of a recording is still found as audio.
+    if kinds == [Kind::Audio] {
+        kinds.push(Kind::Transcript);
+    }
     let query = Query {
         text: text("text").unwrap_or_default(),
-        kinds: text("kind")
-            .map(|k| kind(&k))
-            .transpose()?
-            .into_iter()
-            .collect(),
+        kinds,
         tag: text("tag").map(|t| t.to_lowercase()),
         category: text("category"),
         from_ms: day("from_date")?,
@@ -135,9 +143,14 @@ pub(crate) fn capture(context: &mut Context, arguments: &Value) -> Done {
         data["pages"] = shown.pages.len().into();
         data["transcript_segments"] = shown.segments.len().into();
     }
-    data["file"] = entry.path.to_string_lossy().into_owned().into();
     data["note"] = DATA_NOTE.into();
     let mut picture = None;
+    // No file and no problem: the user wanted it so.
+    if entry.kind == Kind::Transcript {
+        data["audio_file"] = "deleted by the user; the transcript is left".into();
+        return Ok(Outcome::Reply(Reply { data, picture }));
+    }
+    data["file"] = entry.path.to_string_lossy().into_owned().into();
     let file = context.file(&entry);
     if let Err(why) = file {
         data["problem"] = String::from(why).into();

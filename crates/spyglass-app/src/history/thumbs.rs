@@ -1,7 +1,10 @@
 //! Small pictures for the grid, made on other threads and kept in a limited number.
 use crate::{picture, services::Services};
 use eframe::egui::{Context, TextureHandle};
-use spyglass_core::Bitmap;
+use spyglass_core::{
+    history::{Entry, Kind},
+    Bitmap,
+};
 use std::{
     collections::HashMap,
     io::ErrorKind,
@@ -118,6 +121,14 @@ impl Thumbs {
             };
             let used = self.pass;
             self.kept.insert(id, Kept { thumb, path, used });
+        }
+    }
+
+    /// The picture of a capture. A transcript has no file, so nothing is looked for.
+    pub fn of(&mut self, entry: &Entry) -> Thumb {
+        match entry.kind {
+            Kind::Transcript => Thumb::NoPicture,
+            _ => self.get(entry.id, &entry.path),
         }
     }
 

@@ -1,7 +1,7 @@
 //! The index of what was read, described and transcribed. The files of `ResultStore` are the truth.
 use super::{History, HistoryError, Result};
 use crate::ai::{Reading, ResultStore};
-use rusqlite::{params, Connection, Row};
+use rusqlite::{params, Connection, Row, Transaction, TransactionBehavior};
 
 /// What the list shows of a result.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,11 +61,17 @@ impl History {
     /// For a new history: reads all results again.
     pub fn index_all(&self, store: &ResultStore) -> Result<()> {
         let all = store.all();
-        let mut now = all.iter().filter(|result| !store.is_past(result));
-        now.try_for_each(|result| self.index(result))
+        for result in all.iter().filter(|result| !store.is_past(result)) {
+            // Nothing else says that there was a recording.
+            if let Some(left) = &result.kept {
+                self.insert(left, true)?;
+            }
+            self.index(result)?;
+        }
+        Ok(())
     }
 
-    fn index(&self, result: &Reading) -> Result<()> {
+    pub(super) fn index(&self, result: &Reading) -> Result<()> {
         let path = self.text_path(&result.original)?;
         let earlier = result
             .earlier_name
@@ -160,7 +166,9 @@ impl History {
 
     fn together(&self, work: impl FnOnce(&Connection) -> rusqlite::Result<()>) -> Result<()> {
         let all = || {
-            let change = self.db.unchecked_transaction()?;
+            // It reads before it writes. When two do that at once, neither can go on, and SQLite
+            // gives up without waiting. So the right to write comes first.
+            let change = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
             work(&change)?;
             change.commit()
         };

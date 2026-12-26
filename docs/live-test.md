@@ -68,6 +68,14 @@ Use files that hold nothing private.
 10. With your own ChatGPT plan and the Codex program: turn on the online service and read one picture. Do the same with a key of the Claude API.
 11. Connect Claude through **Connect Claude or another assistant**. Ask it to find a capture, to take a screenshot and to change a tag, with each switch on and off.
 
+## Audio deleted, transcript kept
+
+1. Record with separate files and a transcript. Choose **Delete audio file**. The audio file and the separate files are in the recycle bin. The transcript, tags, name and speakers stay.
+2. Restore the file from the recycle bin and open it in Spyglass. It plays again.
+3. Choose **Clean up...**, **Audio with a transcript**, with one of the recordings a favourite. The number and size are right, and the favourite keeps its audio.
+4. Run tidy and restart Spyglass. The transcripts that are left are still in the history.
+5. Ask a connected assistant for the transcript of one of them.
+
 ## Start with Windows
 
 1. Turn it on, sign out and in. Spyglass must be in the tray, without a window, and Print Screen must work.

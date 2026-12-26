@@ -1,7 +1,7 @@
 //! Tools that write: what the assistant read itself, tags, corrections, names, pins and deleting.
 //! The words of a machine and the corrections of the user stay apart.
 use super::{
-    context::{done, file_name, kind_name, Context, Done},
+    context::{done, file_name, kind_name, Context, Done, SOUND_DELETED},
     files::No,
     look::result_of,
 };
@@ -49,6 +49,9 @@ fn tags_of(value: &Value) -> Option<Vec<String>> {
 
 pub(crate) fn save_reading(context: &mut Context, arguments: &Value) -> Done {
     let entry = context.entry(arguments)?;
+    if entry.kind == Kind::Transcript {
+        return Err(SOUND_DELETED.into());
+    }
     if !matches!(entry.kind, Kind::Image | Kind::Animation | Kind::Document) {
         return Err(format!(
             "A {} has a transcript, not a reading. Use read_file.",
@@ -210,6 +213,9 @@ pub(crate) fn correct_text(context: &mut Context, arguments: &Value) -> Done {
 
 pub(crate) fn rename(context: &mut Context, arguments: &Value) -> Done {
     let entry = context.entry(arguments)?;
+    if entry.kind == Kind::Transcript {
+        return Err(SOUND_DELETED.into());
+    }
     let extension = entry.path.extension().unwrap_or_default();
     let extension = extension.to_string_lossy().into_owned();
     let mut wanted = words(arguments, "name").unwrap_or_default();
@@ -291,6 +297,14 @@ pub(crate) fn delete(context: &mut Context, arguments: &Value) -> Done {
     let file = context.file(&entry);
     if let Err(No::Refused(why)) = file {
         return Err(why);
+    }
+    // Without a file there is nothing for the recycle bin: the transcript would go for good.
+    if entry.kind == Kind::Transcript && file.is_err() {
+        return Err(
+            "Only the transcript is left of this recording, so it would be deleted for \
+                    good. Assistants cannot do that. The user can delete it in Spyglass."
+                .into(),
+        );
     }
     if file.is_ok() {
         match move_to_recycle_bin(&entry.path) {

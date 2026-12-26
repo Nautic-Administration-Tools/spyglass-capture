@@ -45,6 +45,7 @@ Captures in the history go through the same check. Two cases need the folder in 
 
 Good to know:
 
+- A search has the kinds `image`, `video`, `animation`, `audio`, `document` and `transcript`. `transcript` means that the audio file was deleted and only the transcript is left. `audio` gives both. The assistant can read such a transcript, but not transcribe, rename or delete it.
 - Without **Look at captures and text**, an answer to a change or a job holds no file names, titles or earlier tags.
 - Every recording shows the normal recording bar. After a screenshot, a panel says that an assistant made it.
 - A video starts with the choices of last time, without the window that asks first.

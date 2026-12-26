@@ -35,6 +35,8 @@ try {
         , @('audio', 'audio-choose-light')
         , @('transcript', 'sound-speakers-light')
         , @('speaker', 'speaker-name', 0, 368, 620, 392)
+        , @('transcript-only', 'sound-transcript-only-light')
+        , @('clean-up', 'sound-clean-up-light', 335, 328, 775, 334)
         , @('sound', 'sound-edited-light')
         , @('text', 'editor-text-light')
         # The upper part shows a folder of the computer that draws this.

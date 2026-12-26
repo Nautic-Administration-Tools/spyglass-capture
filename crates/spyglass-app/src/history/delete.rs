@@ -47,6 +47,8 @@ enum Choice {
     /// With the files of the separate sources.
     RecycleAll,
     ForGood,
+    /// The entry and the transcript. There is no file.
+    Transcript,
     Cancel,
 }
 
@@ -56,7 +58,9 @@ impl HistoryPage {
             return;
         };
         let audio = entry.kind == Kind::Audio;
+        let transcript = entry.kind == Kind::Transcript;
         let title = match (&no_bin, audio) {
+            _ if transcript => "Delete this transcript?",
             (None, false) => "Delete this capture?",
             (None, true) => "Delete this recording?",
             (Some(_), false) => "Delete this capture for good?",
@@ -64,7 +68,10 @@ impl HistoryPage {
         };
         let separate = details::separate_files(&entry);
         let text = match &no_bin {
-            _ if self.is_missing(entry.id) => {
+            _ if transcript => {
+                "The audio file is already gone. The transcript is deleted for good.".to_owned()
+            }
+            _ if self.is_missing(&entry) => {
                 "Its file is already gone. Only the entry is left.".to_owned()
             }
             None => "The file goes to the recycle bin, so you can still get it back.".to_owned(),
@@ -82,7 +89,10 @@ impl HistoryPage {
         // The first one is the main button and has the keyboard. Enter does nothing final.
         let only_entry = (Choice::OnlyEntry, Icon::Check, "Remove from history only");
         let buttons = match &no_bin {
-            _ if self.is_missing(entry.id) => {
+            _ if transcript => {
+                vec![(Choice::Transcript, Icon::Delete, "Delete transcript")]
+            }
+            _ if self.is_missing(&entry) => {
                 vec![(Choice::OnlyEntry, Icon::Check, "Remove from history")]
             }
             None => vec![
@@ -95,7 +105,7 @@ impl HistoryPage {
             ],
         };
         let mut buttons = buttons;
-        if separate.is_some() && no_bin.is_none() && !self.is_missing(entry.id) {
+        if separate.is_some() && no_bin.is_none() && !self.is_missing(&entry) {
             let both = "Move it and the separate files to the recycle bin";
             buttons.insert(1, (Choice::RecycleAll, Icon::Delete, both));
         }
@@ -111,25 +121,42 @@ impl HistoryPage {
                 for (i, (what, icon, label)) in buttons.into_iter().enumerate() {
                     let look = if i == 0 { Look::Main } else { Look::Outlined };
                     let button = Action::new(icon, label).look(look).show(ui);
-                    if i == 0 {
+                    if i == 0 && !transcript {
                         controls::start_here(&button);
                     }
                     if button.clicked() {
                         choice = Some(what);
                     }
                 }
-                if Action::new(Icon::Close, "Cancel").show(ui).clicked() {
+                let cancel = Action::new(Icon::Close, "Cancel").show(ui);
+                if transcript {
+                    controls::start_here(&cancel);
+                }
+                if cancel.clicked() {
                     choice = Some(Choice::Cancel);
                 }
             });
             choice
         });
+        if choice.is_none() && !closed {
+            return;
+        }
+        // Only a file that goes is watched for, so that the editor can let it go.
+        if !matches!(
+            choice,
+            Some(Choice::Recycle | Choice::RecycleAll | Choice::ForGood)
+        ) {
+            self.strip.forget_question();
+        }
         match choice {
             Some(Choice::Recycle) => self.recycle(ctx, services, entry, None),
             Some(Choice::RecycleAll) => self.recycle(ctx, services, entry, separate),
             Some(Choice::OnlyEntry) => self.ask(Order::Delete(entry.id, CaptureFile::Keep)),
             Some(Choice::ForGood) => self.ask(Order::Delete(entry.id, CaptureFile::Delete)),
-            None if !closed => return,
+            Some(Choice::Transcript) => {
+                self.strip.gone(entry.path);
+                self.ask(Order::Delete(entry.id, CaptureFile::Keep));
+            }
             Some(Choice::Cancel) | None => {}
         }
         self.deleting = None;
@@ -172,7 +199,7 @@ impl HistoryPage {
 }
 
 /// The recycle bin takes single files. The folder goes only when nothing is left in it.
-fn recycle_folder(services: &Services, folder: &Path) -> Result<(), Problem> {
+pub(super) fn recycle_folder(services: &Services, folder: &Path) -> Result<(), Problem> {
     let stays = |detail: String| {
         let text = format!(
             "The recording is in the recycle bin, but not all separate files are. They are in {}.",

@@ -1,10 +1,14 @@
 //! Capturing, recording and commands. The tray program does them; this asks it over its line.
 use super::{
-    context::{done, file_name, Context, Done, Outcome, Reply},
+    context::{done, file_name, Context, Done, Outcome, Reply, SOUND_DELETED},
     look,
 };
 use serde_json::{json, Value};
-use spyglass_core::{history::Query, paths::Paths, Rect};
+use spyglass_core::{
+    history::{Kind, Query},
+    paths::Paths,
+    Rect,
+};
 use spyglass_ui_model::{
     commands::{self, COMMANDS},
     link,
@@ -158,6 +162,9 @@ pub(crate) fn recording_status(context: &mut Context, _: &Value) -> Done {
 
 pub(crate) fn open_in_studio(context: &mut Context, arguments: &Value) -> Done {
     let entry = context.entry(arguments)?;
+    if entry.kind == Kind::Transcript {
+        return Err(SOUND_DELETED.into());
+    }
     let file = context.file(&entry)?;
     resident(&context.paths, AssistantQuestion::Open(file))?;
     done(json!({ "id": entry.id, "opened": true }))

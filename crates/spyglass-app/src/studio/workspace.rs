@@ -319,9 +319,21 @@ impl Workspace {
     fn want(&mut self, services: &Services, file: PathBuf, wishes: &mut Vec<Wish>) {
         if is_picture(&file) {
             self.request(services, Target::picture(file, None), wishes);
-        } else if !self.has(&file) {
+        } else if !self.has(&file) || self.is_outdated(&file) {
             self.seeking = Some(file);
         }
+    }
+
+    /// The sound of the recording here went away or came back, so the page is another one.
+    fn is_outdated(&self, file: &Path) -> bool {
+        let shown = self.recording.as_ref().map(|r| &r.entry);
+        shown
+            .filter(|entry| entry.path == file)
+            .is_some_and(|entry| match entry.kind {
+                Kind::Audio => !file.exists(),
+                Kind::Transcript => file.exists(),
+                _ => false,
+            })
     }
 
     fn seek(&mut self, ctx: &Context, services: &Arc<Services>, wishes: &mut Vec<Wish>) {
@@ -330,6 +342,9 @@ impl Workspace {
             Some(Ok((file, _))) if self.seeking.as_ref() != Some(&file) => {}
             Some(Ok((file, Some(entry)))) => {
                 self.seeking = None;
+                // Else the page that is there would stay. Its edits are of sound that changed.
+                self.recording
+                    .take_if(|r| r.entry.path == file && r.entry.kind != entry.kind);
                 let mut target = Target::picture(file, None);
                 target.recording = Some(entry);
                 self.request(services, target, wishes);
@@ -429,7 +444,11 @@ impl Workspace {
     ) {
         match picked {
             Picked::Hide => self.strip_hidden = true,
-            Picked::Open(entry) if !entry.path.exists() => {
+            // The sound came back from the recycle bin: the history must hear of it first.
+            Picked::Open(entry) if entry.kind == Kind::Transcript && entry.path.exists() => {
+                self.seeking = Some(entry.path);
+            }
+            Picked::Open(entry) if entry.kind != Kind::Transcript && !entry.path.exists() => {
                 self.say("That file was moved or deleted. Right-click it to find it.".into());
             }
             Picked::Open(entry) => {
@@ -437,6 +456,16 @@ impl Workspace {
                 // It has no picture, so the editor must not try to open it.
                 target.recording = (entry.kind != Kind::Image).then_some(*entry);
                 self.request(services, target, wishes);
+            }
+            // Shown again, now without the player.
+            Picked::OnlyTranscript(file) => {
+                if self
+                    .recording
+                    .as_ref()
+                    .is_some_and(|r| r.entry.path == file)
+                {
+                    self.seeking = Some(file);
+                }
             }
             // Its file is in the recycle bin, so the editor lets it go.
             Picked::Gone(file) => {
@@ -540,6 +569,7 @@ impl Page for Workspace {
             && self.blocked.is_none()
             && self.current.as_ref().is_none_or(EditPage::is_idle);
         match view {
+            View::Edit(file) if self.is_outdated(file) => self.seeking = Some(file.clone()),
             View::Edit(file) if self.has(file) => self.target = None,
             View::Edit(file) if idle && !is_picture(file) => self.seeking = Some(file.clone()),
             View::Edit(file) if idle => {

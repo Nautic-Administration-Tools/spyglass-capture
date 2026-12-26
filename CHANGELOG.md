@@ -2,8 +2,11 @@
 
 Spyglass Capture is in alpha. Every release can contain changes that break something.
 
-## Next release
+## 0.5.0 alpha
 
+Released on 26 December 2026.
+
+- **Delete the audio and keep the transcript** of a recording, or of many at once with **Clean up...** in the history. The filter **Transcripts** finds what is left.
 - **Who speaks:** a transcript says **Speaker 1**, **Speaker 2** and so on. Give a speaker a name, and Spyglass knows the voice in the next recording. Voices stay on your computer, and you can forget them in the settings. This needs a download of 33 MB, once.
 - **A notice that a file is done** closes by itself after 30 seconds. A failure stays until you close it.
 - **Show in editor** is the main way to open a recording, video or document, from the panel, the notices and the history.
@@ -12,6 +15,7 @@ Spyglass Capture is in alpha. Every release can contain changes that break somet
 - **Deleting takes the text and tags with it.** What was read from a capture no longer stays on the disk.
 - **A tidy history:** every two weeks Spyglass removes, in the background at low priority, the captures whose files you deleted or moved in Explorer. Favourites stay.
 - **Coffee** in the editor opens a page about Spyglass with these notes.
+- **Fixed:** a recording sometimes did not open, with the message that the history could not be used now.
 
 ## 0.4.1 alpha
 

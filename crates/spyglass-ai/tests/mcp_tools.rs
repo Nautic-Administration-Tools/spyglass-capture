@@ -3,7 +3,8 @@ mod mcp_common;
 use mcp_common::{text, World, PATIENCE};
 use serde_json::json;
 use spyglass_core::{
-    ai::{Asked, Queue, ResultStore, State, Want, Work},
+    ai::{Asked, Queue, ResultStore, Segment, State, Want, Work},
+    history::{History, Kind, NewEntry},
     settings::{lock, Settings},
 };
 use spyglass_ui_model::{
@@ -89,6 +90,62 @@ fn renaming_keeps_the_extension_and_replaces_nothing() {
     assert!(file.is_file() && file.parent() == path.parent());
     let result = ResultStore::new(world.paths.ai()).of(&file).unwrap();
     assert_eq!(result.earlier_name, Some(path));
+}
+
+#[test]
+fn a_transcript_that_is_left_is_read_without_its_file() {
+    let world = World::new();
+    world.all_rights();
+    let path = world.dir.path().join("captures").join("call.wav");
+    std::fs::write(&path, "sound").unwrap();
+    let history = History::open(&world.paths.history_file()).unwrap();
+    let entry = NewEntry {
+        path: path.clone(),
+        time_ms: 1_700_000_000_000,
+        kind: Kind::Audio,
+        width: 0,
+        height: 0,
+        app: String::new(),
+        window_title: String::new(),
+    };
+    let id = history.add(&entry).unwrap();
+    let store = ResultStore::new(world.paths.ai());
+    let result = store.add(&path).unwrap();
+    store
+        .change(&result.id, |r| {
+            r.found.segments = vec![Segment {
+                text: "Berth nine is free.".into(),
+                ..Default::default()
+            }];
+        })
+        .unwrap();
+    history.take_in_results(&store).unwrap();
+    assert!(history.keep_transcript(id, &store).unwrap());
+    std::fs::remove_file(&path).unwrap();
+
+    let mut a = world.start();
+    for kind in ["audio", "transcript"] {
+        let found = a.tool("search_captures", json!({ "kind": kind })).unwrap();
+        assert_eq!(found["captures"][0]["kind"], "transcript", "{found}");
+    }
+    let said = a.tool("get_transcript", json!({ "id": id })).unwrap();
+    assert_eq!(said["segments"][0]["text"], "Berth nine is free.");
+    let facts = a.tool("get_capture", json!({ "id": id })).unwrap();
+    assert!(
+        facts["problem"].is_null() && facts["file"].is_null(),
+        "{facts}"
+    );
+    for (tool, arguments) in [
+        ("read_file", json!({ "id": id })),
+        ("rename_capture", json!({ "id": id, "name": "other" })),
+        ("open_in_studio", json!({ "id": id })),
+        ("save_reading", json!({ "id": id, "title": "Call" })),
+        ("delete_capture", json!({ "id": id })),
+    ] {
+        let why = a.tool(tool, arguments).unwrap_err();
+        assert!(why.contains("transcript is left"), "{tool}: {why}");
+    }
+    assert!(a.tool("get_transcript", json!({ "id": id })).is_ok());
 }
 
 #[test]

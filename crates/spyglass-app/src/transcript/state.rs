@@ -17,6 +17,8 @@ pub(super) struct Seen {
     pub waiting_for: Option<Need>,
     pub download_problem: Option<String>,
     pub paused: bool,
+    /// The user deleted the sound and kept this.
+    pub lost_sound: bool,
 }
 
 pub(super) struct Waiting {
@@ -25,10 +27,11 @@ pub(super) struct Waiting {
     pub download: bool,
 }
 
-/// `known` is the result that this file had before, for when it gets another name.
-pub(super) fn look(services: &Services, file: &Path, known: Option<&str>) -> Seen {
+/// `known` is the result that this file had before, for when it gets another name. `only`: the file
+/// was deleted and the transcript is left, so a missing file did not move.
+pub(super) fn look(services: &Services, file: &Path, known: Option<&str>, only: bool) -> Seen {
     let queue = ai::queue(services);
-    if !file.exists() {
+    if !only && !file.exists() {
         let results = ai::results(services);
         let done = queue.list(State::Done).into_iter().rev();
         let moved = done
@@ -57,8 +60,11 @@ pub(super) fn look(services: &Services, file: &Path, known: Option<&str>) -> See
         Some(_) => queue.status(),
         None => Status::default(),
     };
+    let result = ai::results(services).of(file);
     Seen {
-        result: ai::results(services).of(file),
+        // It is marked before the file goes, and the file can still turn out to stay.
+        lost_sound: result.as_ref().is_some_and(|r| r.kept.is_some()) && !file.exists(),
+        result,
         moved: None,
         running: status
             .running

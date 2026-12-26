@@ -45,6 +45,8 @@ pub enum Order {
     Delete(i64, CaptureFile),
     /// Which captures are from before this time, without the favourites.
     Older(i64),
+    /// Which audio files have a transcript, without the favourites.
+    WithTranscript,
     /// The user moved the file and showed where it is.
     Found(i64, PathBuf),
     /// Takes in what was read since the last look.
@@ -67,6 +69,8 @@ pub enum News {
     Located(PathBuf, Option<u64>),
     /// The answer to `Order::Older`, with the time that was asked about.
     Older(i64, Vec<Old>),
+    /// The answer to `Order::WithTranscript`.
+    WithTranscript(Vec<Old>),
     /// Captures came or went, or one of them changed.
     Changed,
     Facets(Facets),
@@ -115,7 +119,11 @@ impl Librarian {
         }
         let reads = matches!(
             order,
-            Order::Part { .. } | Order::Sections { .. } | Order::Locate(..) | Order::Older(..)
+            Order::Part { .. }
+                | Order::Sections { .. }
+                | Order::Locate(..)
+                | Order::Older(..)
+                | Order::WithTranscript
         );
         let change = !reads;
         // The thread lives as long as this value.
@@ -253,6 +261,13 @@ impl Desk {
                 Order::Older(time_ms) => {
                     match history.older_than(time_ms) {
                         Ok(old) => self.tell(News::Older(time_ms, old)),
+                        Err(e) => self.tell(News::Unusable(e)),
+                    }
+                    continue;
+                }
+                Order::WithTranscript => {
+                    match history.with_transcript(&self.results) {
+                        Ok(all) => self.tell(News::WithTranscript(all)),
                         Err(e) => self.tell(News::Unusable(e)),
                     }
                     continue;

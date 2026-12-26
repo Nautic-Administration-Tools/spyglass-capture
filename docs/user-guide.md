@@ -143,6 +143,18 @@ It works best when people speak one after the other, near a microphone. Very sho
 
 ![The known voices in the settings, with Rename, Forget and Forget all voices](../screenshots/help/voices.png)
 
+### Delete audio file
+
+When a recording has a transcript, you often do not need the sound any more. Choose **Delete audio file** in the editor, in the history or in the menu of a tile (right click). Spyglass asks first.
+
+- **What stays:** the transcript, the tags, the name and the speakers. You can still copy, save and correct the transcript, and name speakers.
+- **What is no longer possible:** playing the recording and transcribing it again.
+- **What goes:** the audio file and the separate files of its sources go to the recycle bin.
+
+To get the sound back, restore the file from the recycle bin to its old place and open it in Spyglass. It is a recording again. **Delete** on a transcript that is left deletes it for good.
+
+![A recording of which only the transcript is left, with its speakers and lines](../screenshots/help/transcript-only.png)
+
 ## Edit a sound recording
 
 Click an audio recording in the editor. You see its sound waves.
@@ -239,7 +251,7 @@ Choose **Edit** after a capture, or open the editor without one from the home wi
 
 - At the top: **History**, **Open file** (Ctrl + O), **New capture**, **Settings**, **Coffee**, the drawing tools, and **Copy**, **Save as**, **Overwrite** and **Share**.
 - At the right: two tabs. **Properties** has ready-made quick styles, colour, thickness and other settings of the tool or the chosen shape, and **Effects**. **Text and tags** reads and describes the picture, and holds its tags. In a narrow window, choose **Properties** to see them.
-- At the bottom: **Recent captures**, your whole history with the newest at the left. Scroll with the mouse wheel or the bar. Click a capture to open it. A right click (or Shift + F10) offers **Copy**, **Show file** and **Delete**. A video or audio recording shows in the place of the picture, with **Play**, **Show in folder** and **Copy file**. Search for a name, a program, a tag or a word in the text (Ctrl + F), and press Enter to open the first one. Show only **Pictures**, **Videos** or **Audio** with the filter. **Hide** removes the strip until you close the window.
+- At the bottom: **Recent captures**, your whole history with the newest at the left. Scroll with the mouse wheel or the bar. Click a capture to open it. A right click (or Shift + F10) offers **Copy**, **Show file** and **Delete**, and **Delete audio file** for a recording with a transcript. A video or audio recording shows in the place of the picture, with **Play**, **Show in folder** and **Copy file**. Search for a name, a program, a tag or a word in the text (Ctrl + F), and press Enter to open the first one. Show only **Pictures**, **Videos**, **Audio** or **Transcripts** with the filter. **Hide** removes the strip until you close the window.
 
 To work on a picture you already have, choose **Open file**, drop it on the window, or copy it and press Ctrl + V. Spyglass makes its own copy as a new capture, so your file does not change. PNG, JPEG, WebP, BMP and GIF (first frame) work.
 
@@ -261,7 +273,18 @@ Choose **History** in the editor, the home window or the tray. It is a window of
 
 ![The history with a search, filters and the captures](../screenshots/help/history.png)
 
-**Delete several captures:** choose them with Ctrl or Shift and press **Delete**. **Clean up old...** does the same for everything older than a number of months (18 to start with), without the favourites. Documents and the separate files of recordings stay where they are.
+**Audio and transcripts:** the kind **Audio** shows recordings and the transcripts that are left of them. **Transcripts** shows only those that are left, without their [audio file](#delete-audio-file).
+
+**Delete several captures:** choose them with Ctrl or Shift and press **Delete**. When there are recordings among them, you can also choose **Delete only the audio files**.
+
+**Clean up...** has two choices:
+
+- **Old captures:** everything older than a number of months (18 to start with). Documents and the separate files of recordings stay where they are.
+- **Audio with a transcript:** the audio files of all recordings that have a transcript, with the separate files of their sources. The transcripts stay. It shows how many files and how much room that is.
+
+Favourites stay, and keep their audio.
+
+![Clean up, with Old captures and Audio with a transcript, and how many files go](../screenshots/help/clean-up.png)
 
 **Files that you delete yourself:** every two weeks Spyglass removes from the history the captures whose files you deleted or moved in Explorer, with what was read from them. It does this in the background at low priority. Favourites stay, and so does everything on a disk or network share that is away. If you moved a file, choose **Find file** before that, so the capture stays.
 

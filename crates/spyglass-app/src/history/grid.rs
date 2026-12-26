@@ -201,7 +201,7 @@ impl HistoryPage {
             _ => is_marked,
         };
         let thumbs = &mut self.helpers.as_mut()?.thumbs;
-        let thumb = thumbs.get(entry.id, &entry.path);
+        let thumb = thumbs.of(entry);
         let when = dates::text(entry.time_ms, (services.now_ms)(), services.local_minutes);
         let name = details::name(entry);
         response.widget_info(|| {
@@ -216,6 +216,9 @@ impl HistoryPage {
                 Thumb::Missing => spoken += ", file not found",
                 Thumb::Edited(_) => spoken += ", edited",
                 _ => {}
+            }
+            if entry.kind == Kind::Transcript {
+                spoken += ", transcript";
             }
             spoken += &format!(", {} of {}", place.index + 1, place.total);
             let mut info = WidgetInfo::labeled(Role::Button, true, spoken);
@@ -269,7 +272,7 @@ impl HistoryPage {
         let edited = matches!(thumb, Thumb::Edited(_));
         response.context_menu(|ui| {
             ui.set_min_width(170.0);
-            let renamed = self.is_renamed(entry.id);
+            let renamed = self.is_renamed(entry.id) && entry.kind != Kind::Transcript;
             act = details::menu(ui, entry, missing, edited, renamed);
         });
         if response.double_clicked() && !missing {
@@ -316,6 +319,7 @@ impl Tile<'_> {
             Kind::Video if !matches!(thumb, Thumb::Missing) => paint_play(ui, picture, p),
             Kind::Audio if !matches!(thumb, Thumb::Missing) => paint_audio(ui, picture, p),
             Kind::Document if !matches!(thumb, Thumb::Missing) => paint_document(ui, picture, p),
+            Kind::Transcript => paint_transcript(ui, picture, p),
             _ => paint_thumb(ui, picture, thumb, p),
         }
 
@@ -360,7 +364,29 @@ pub fn paint_mark(ui: &Ui, area: Rect, kind: Kind) {
     match kind {
         Kind::Document => paint_document(ui, area, p),
         Kind::Audio => paint_audio(ui, area, p),
+        Kind::Transcript => paint_transcript(ui, area, p),
         _ => paint_play(ui, area, p),
+    }
+}
+
+/// A sheet with lines and a speech mark, for a transcript without its audio.
+pub(super) fn paint_transcript(ui: &Ui, area: Rect, p: &Palette) {
+    paint_document(ui, area, p);
+    let painter = ui.painter_at(area);
+    let size = (area.height() * 0.72).min(70.0);
+    let at = area.center() + vec2(size * 0.36, size * 0.26);
+    let bubble = Rect::from_center_size(at, vec2(size * 0.56, size * 0.38));
+    let tail = vec![
+        bubble.left_bottom() + vec2(size * 0.08, -1.0),
+        bubble.left_bottom() + vec2(size * 0.22, -1.0),
+        bubble.left_bottom() + vec2(size * 0.04, size * 0.13),
+    ];
+    let fill = color(p.accent);
+    painter.add(egui::Shape::convex_polygon(tail, fill, Stroke::NONE));
+    painter.rect_filled(bubble, bubble.height() * 0.4, fill);
+    for i in -1..=1 {
+        let dot = bubble.center() + vec2(i as f32 * size * 0.13, 0.0);
+        painter.circle_filled(dot, size * 0.035, color(p.on_accent));
     }
 }
 

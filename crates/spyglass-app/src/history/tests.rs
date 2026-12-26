@@ -1,7 +1,7 @@
 use super::*;
 use crate::page::Leave;
 use crate::testing::{hidden, planner, views, wants_shots, Stage, World, NOW};
-use spyglass_core::{history::NewEntry, inbox::Inbox};
+use spyglass_core::{history::NewEntry, inbox::Inbox, registry::Shared};
 
 fn filled() -> World {
     let world = World::new();
@@ -395,7 +395,7 @@ fn pictures_of_the_history() {
         stage.wait_for("Tide table");
         stage.settle();
         stage.shot(&format!("history-{end}"));
-        stage.click("Clean up old...");
+        stage.click("Clean up...");
         stage.settle();
         stage.shot(&format!("history-clean-up-{end}"));
         stage.click("Cancel");
@@ -423,7 +423,7 @@ fn pictures_of_the_history() {
 }
 
 /// A sound recording with a file for each of two sources.
-fn recorded(world: &World) -> (std::path::PathBuf, std::path::PathBuf) {
+pub(super) fn recorded(world: &World) -> (std::path::PathBuf, std::path::PathBuf) {
     let folder = world.folder.path().join("captures");
     let sources = folder.join("Weekly call sources");
     std::fs::create_dir_all(&sources).unwrap();
@@ -619,10 +619,12 @@ fn old_captures_are_deleted_and_favourites_stay() {
     }
     let mut stage = world.open(HistoryPage::default());
     stage.wait_for("Old chart");
-    stage.click("Clean up old...");
+    stage.click("Clean up...");
     stage.wait_for("1 capture. Favourites stay.");
     stage.click("Remove from history only");
     stage.until("gone", |s| !s.has("Old chart"));
     assert!(stage.has("New chart"));
     assert!(world.folder.path().join("captures/Old chart.png").exists());
 }
+
+mod sound;

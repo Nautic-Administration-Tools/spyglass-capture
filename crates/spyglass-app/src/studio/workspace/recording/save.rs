@@ -105,7 +105,7 @@ pub fn export(
     let folder = original.path.parent().unwrap_or(Path::new("."));
     let stem = crate::picture::stem(&original.path);
     let stem = stem.strip_suffix(" (edited)").unwrap_or(&stem);
-    let stem = format!("{stem} (edited)");
+    let stem = free_stem(services, folder, &format!("{stem} (edited)"));
     let temporary = folder.join(format!(".{stem}.{}.part.m4a", std::process::id()));
     let written = write(&original.path, edit, &temporary, job, draw);
     if !matches!(written, Ok(true)) {
@@ -155,6 +155,24 @@ pub fn export(
     let name = ai::file_name(&entry.path);
     let text = format!("Saved as {name}. The original is unchanged.");
     Ok(Some((entry, text)))
+}
+
+/// A name that no capture has. A recording whose sound was deleted keeps its place in the history,
+/// and a new file there would take its transcript.
+fn free_stem(services: &Services, folder: &Path, wanted: &str) -> String {
+    let history = History::open(&services.paths.history_file());
+    let history = history.inspect_err(|e| log::failed("Looking for a free name", e));
+    let Ok(history) = history else {
+        return wanted.to_owned();
+    };
+    let taken = |stem: &str| {
+        let file = folder.join(format!("{stem}.m4a"));
+        file.exists() || history.knows(&file).unwrap_or(false)
+    };
+    let numbered = (2..).map(|n| format!("{wanted} {n}"));
+    let mut all = std::iter::once(wanted.to_owned()).chain(numbered);
+    all.find(|stem| !taken(stem))
+        .unwrap_or_else(|| wanted.to_owned())
 }
 
 /// False when the user cancelled.

@@ -521,3 +521,26 @@ fn a_disk_that_is_away_says_nothing_about_its_files() {
         "{away}shots\\a.png"
     ))));
 }
+
+mod sound;
+
+#[test]
+fn two_windows_can_take_in_the_same_results_at_once() {
+    let (dir, history) = open();
+    let store = crate::ai::ResultStore::new(dir.path().join("ai"));
+    let results: Vec<_> = (0..40)
+        .map(|i| store.add(&dir.path().join(format!("{i}.png"))).unwrap())
+        .collect();
+    let start = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let history = History::open(&history.path).unwrap();
+                start.wait();
+                for result in &results {
+                    history.index(result).unwrap();
+                }
+            });
+        }
+    });
+}

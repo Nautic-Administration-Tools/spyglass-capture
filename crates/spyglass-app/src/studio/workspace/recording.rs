@@ -1,5 +1,6 @@
 //! A video or sound recording that was chosen in the strip. It takes the place of the canvas. Sound
 //! is edited here; a video is played by the program of the system. Below either stands what was said.
+//! When the sound was deleted, what was said is all that the page has.
 mod controls_bar;
 mod editor;
 mod save;
@@ -38,9 +39,13 @@ const TALL: f32 = 430.0;
 
 impl Recording {
     pub fn new(entry: Entry) -> Self {
+        let transcript = Transcript::new(&entry.path, entry.time_ms);
         Self {
             editor: (entry.kind == Kind::Audio).then(|| Editor::new(&entry)),
-            transcript: Transcript::new(&entry.path, entry.time_ms),
+            transcript: match entry.kind {
+                Kind::Transcript => transcript.without_sound(),
+                _ => transcript,
+            },
             entry,
             said: None,
             undoing: Work::default(),
@@ -80,9 +85,14 @@ impl Recording {
 
     pub fn show(&mut self, ui: &mut Ui, services: &Arc<Services>, history: &mut HistoryPage) {
         self.hear_undo(history);
-        let pressed = match self.editor.is_some() {
-            true => self.sound(ui, services),
-            false => self.video(ui, services),
+        self.hear_deleted();
+        let pressed = match self.entry.kind {
+            Kind::Audio => self.sound(ui, services),
+            Kind::Transcript => {
+                self.left(ui, services);
+                None
+            }
+            _ => self.video(ui, services),
         };
         if let Some(action) = pressed {
             self.said = None;
@@ -166,6 +176,70 @@ impl Recording {
         pressed
     }
 
+    /// Only beside a finished transcript, which is what stays.
+    fn delete_button(&mut self, ui: &mut Ui) -> Option<RecordingAction> {
+        if !self.transcript.is_ready() {
+            return None;
+        }
+        let delete = Action::new(Icon::Delete, "Delete audio file").show(ui);
+        let delete =
+            delete.on_hover_text("Keeps the transcript. The audio file goes to the recycle bin.");
+        if !delete.clicked() {
+            return None;
+        }
+        if self.editor.as_ref().is_some_and(Editor::is_changed) {
+            self.said = Some("Save or undo your changes to the sound first.".into());
+            return None;
+        }
+        // A correction that is still typed must be in what stays.
+        self.transcript.flush();
+        // A file that is being played cannot go to the recycle bin.
+        self.follow(self.entry.path.clone());
+        Some(RecordingAction::DeleteSound)
+    }
+
+    /// The history window can do this too, and the strip that tells of it can be hidden.
+    fn hear_deleted(&mut self) {
+        if self.entry.kind == Kind::Audio && self.transcript.lost_sound() {
+            let mut entry = self.entry.clone();
+            entry.kind = Kind::Transcript;
+            let said = self.said.take();
+            *self = Self::new(entry);
+            self.said = said;
+        }
+    }
+
+    /// The sound was deleted: the names and what was said.
+    fn left(&mut self, ui: &mut Ui, services: &Arc<Services>) {
+        let tall = ui.available_height() >= TALL;
+        let whole = |ui: &mut Ui, this: &mut Self| {
+            this.title_lines(ui, services);
+            muted(
+                ui,
+                "The audio file was deleted. The transcript is what is left.",
+            );
+            ui.add_space(8.0);
+            let mut below = |ui: &mut Ui| {
+                this.transcript.show(ui, services, Around::default());
+            };
+            if tall {
+                ScrollArea::vertical()
+                    .id_salt("transcript")
+                    .auto_shrink(false)
+                    .show(ui, below);
+            } else {
+                below(ui);
+            }
+        };
+        if tall {
+            whole(ui, self);
+        } else {
+            ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| whole(ui, self));
+        }
+    }
+
     fn sound(&mut self, ui: &mut Ui, services: &Arc<Services>) -> Option<RecordingAction> {
         let mut pressed = None;
         let tall = ui.available_height() >= TALL;
@@ -173,6 +247,7 @@ impl Recording {
             this.title_lines(ui, services);
             ui.horizontal_wrapped(|ui| {
                 pressed = Self::file_buttons(ui);
+                pressed = this.delete_button(ui).or(pressed);
                 this.undo_button(ui, services);
             });
             ui.add_space(4.0);

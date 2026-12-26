@@ -29,6 +29,7 @@ impl HistoryPage {
                 (Some(Kind::Image), "Pictures".to_owned()),
                 (Some(Kind::Video), "Videos".to_owned()),
                 (Some(Kind::Audio), "Audio".to_owned()),
+                (Some(Kind::Transcript), "Transcripts".to_owned()),
                 (Some(Kind::Animation), "Animations".to_owned()),
                 (Some(Kind::Document), "Documents".to_owned()),
             ];
@@ -44,9 +45,9 @@ impl HistoryPage {
             changed |= dropdown(ui, "Group by", 110.0, &mut group, &groups);
             self.group = group;
             changed |= self.facet_filters(ui);
-            let old = Action::new(Icon::Delete, "Clean up old...").look(Look::Quiet);
+            let old = Action::new(Icon::Delete, "Clean up...").look(Look::Quiet);
             if old.show(ui).clicked() {
-                self.delete_older();
+                self.clean_up();
             }
         });
         if changed {

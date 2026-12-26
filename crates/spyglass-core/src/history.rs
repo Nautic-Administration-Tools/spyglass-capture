@@ -2,6 +2,7 @@
 mod read;
 mod remove;
 mod schema;
+mod sound;
 
 pub use crate::inbox::{Kind, NewEntry};
 use crate::{files, registry::Problem};
@@ -559,7 +560,7 @@ fn filter(query: &Query) -> (String, Vec<Value>) {
 fn order(query: &Query) -> &'static str {
     if query.by_type {
         "CASE kind WHEN 'video' THEN 1 WHEN 'animation' THEN 2 WHEN 'audio' THEN 3 \
-         WHEN 'document' THEN 4 ELSE 0 END, time_ms DESC, captures.id DESC"
+         WHEN 'transcript' THEN 4 WHEN 'document' THEN 5 ELSE 0 END, time_ms DESC, captures.id DESC"
     } else {
         "time_ms DESC, captures.id DESC"
     }
