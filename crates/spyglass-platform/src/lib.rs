@@ -39,6 +39,9 @@ pub use system::{
     window_list, work_area, Hurry,
 };
 
+/// For `allow_foreground`: whichever program is next.
+pub const ANY_PROGRAM: u32 = u32::MAX;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Capabilities {
     pub capture_screen: bool,

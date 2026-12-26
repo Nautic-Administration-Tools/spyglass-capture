@@ -3,11 +3,11 @@
 //! Glyphs become outlines, so text scales with the preview and can have a contrast edge.
 use crate::geom::{size as usable, Frame};
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, Command, Family, FontSystem, Metrics, Shaping, SwashCache,
+    fontdb, Attrs, Buffer, CacheKey, Command, Family, FontSystem, Metrics, Shaping, SwashCache,
     SwashContent, Weight, Wrap,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, Once, OnceLock, PoisonError};
 use tiny_skia::{IntSize, Path, PathBuilder, Pixmap, Rect as SkRect, Transform};
 
 const LINE_HEIGHT: f32 = 1.25;
@@ -74,39 +74,43 @@ struct Engine {
     glyphs: SwashCache,
     family: Option<String>,
     kept: Vec<(String, u32, Arc<Layout>)>,
+    /// It has only a few fonts, so it leaves text with other letters to the engine with all.
+    partial: bool,
 }
 
-static ENGINE: LazyLock<Mutex<Engine>> = LazyLock::new(|| {
-    let fonts = FontSystem::new();
-    let installed = |name: &&str| {
-        fonts
-            .db()
-            .faces()
-            .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
-    };
-    let family = FAMILIES
-        .iter()
-        .find(|n| installed(n))
-        .map(|n| n.to_string());
-    let family = family.or_else(|| {
-        fonts
-            .db()
-            .faces()
-            .next()
-            .and_then(|f| Some(f.families.first()?.0.clone()))
-    });
-    Mutex::new(Engine {
-        fonts,
-        glyphs: SwashCache::new(),
-        family,
-        kept: Vec::new(),
-    })
+/// With all fonts of the system. The first search through them can take many seconds.
+static ENGINE: OnceLock<Mutex<Engine>> = OnceLock::new();
+/// With only the font that Windows brings for normal text, for as long as that search takes.
+static QUICK: LazyLock<Option<Mutex<Engine>>> = LazyLock::new(|| {
+    let folder = std::path::PathBuf::from(std::env::var_os("SystemRoot")?).join("Fonts");
+    let mut db = fontdb::Database::new();
+    for file in ["segoeui.ttf", "seguisb.ttf", "segoeuib.ttf"] {
+        // All of them, or the same text could look different later.
+        db.load_font_file(folder.join(file)).ok()?;
+    }
+    let fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
+    Some(Mutex::new(Engine::new(fonts, true)))
 });
 
-/// Loads the system fonts. Call it on a background thread at start-up: the first text
-/// otherwise waits for it.
+fn all_fonts() -> &'static Mutex<Engine> {
+    ENGINE.get_or_init(|| Mutex::new(Engine::new(FontSystem::new(), false)))
+}
+
+/// Loads the system fonts. That takes long with many fonts, and the first text waits for it.
 pub fn prepare_fonts() {
+    all_fonts();
     layout("0", 16.0);
+}
+
+/// Loads the system fonts on a thread of its own, once. A picture without text does not wait.
+pub fn prepare_fonts_early() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        // Without the thread the first text loads them itself.
+        let _ = std::thread::Builder::new()
+            .name("fonts".into())
+            .spawn(prepare_fonts);
+    });
 }
 
 /// The space that text needs. Lines break only at line breaks in the text.
@@ -116,31 +120,76 @@ pub fn measure_text(text: &str, size: f32) -> TextSize {
 
 pub fn layout(text: &str, size: f32) -> Arc<Layout> {
     let size = usable(size, 1.0, 2000.0);
-    let mut engine = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
-    let key = size.to_bits();
-    if let Some(i) = engine
-        .kept
-        .iter()
-        .position(|(t, s, _)| *s == key && t == text)
-    {
-        let hit = engine.kept.remove(i);
-        let layout = hit.2.clone();
-        engine.kept.push(hit);
-        return layout;
+    let lock =
+        |engine: &'static Mutex<Engine>| engine.lock().unwrap_or_else(PoisonError::into_inner);
+    if ENGINE.get().is_none() {
+        let quick = QUICK.as_ref().and_then(|e| lock(e).layout(text, size));
+        if let Some(layout) = quick {
+            return layout;
+        }
     }
-    // A damaged system font must not take the editor down with it.
-    let shaped = catch_unwind(AssertUnwindSafe(|| engine.shape(text, size)))
-        .ok()
-        .flatten();
-    let layout = Arc::new(shaped.unwrap_or_else(|| boxes(text, size)));
-    if engine.kept.len() >= KEPT {
-        engine.kept.remove(0);
-    }
-    engine.kept.push((text.to_owned(), key, layout.clone()));
-    layout
+    let layout = lock(all_fonts()).layout(text, size);
+    layout.unwrap_or_else(|| Arc::new(boxes(text, size)))
 }
 
 impl Engine {
+    fn new(fonts: FontSystem, partial: bool) -> Self {
+        let installed = |name: &&str| {
+            fonts
+                .db()
+                .faces()
+                .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
+        };
+        let family = FAMILIES
+            .iter()
+            .find(|n| installed(n))
+            .map(|n| n.to_string());
+        let family = family.or_else(|| {
+            fonts
+                .db()
+                .faces()
+                .next()
+                .and_then(|f| Some(f.families.first()?.0.clone()))
+        });
+        Self {
+            fonts,
+            glyphs: SwashCache::new(),
+            family,
+            kept: Vec::new(),
+            partial,
+        }
+    }
+
+    /// `None` when a few fonts are not enough for this text.
+    fn layout(&mut self, text: &str, size: f32) -> Option<Arc<Layout>> {
+        let key = size.to_bits();
+        if let Some(i) = self
+            .kept
+            .iter()
+            .position(|(t, s, _)| *s == key && t == text)
+        {
+            let hit = self.kept.remove(i);
+            let layout = hit.2.clone();
+            self.kept.push(hit);
+            return Some(layout);
+        }
+        // A damaged system font must not take the editor down with it.
+        let shaped = catch_unwind(AssertUnwindSafe(|| self.shape(text, size)))
+            .ok()
+            .flatten();
+        let layout = match shaped {
+            Some(layout) => layout,
+            None if self.partial => return None,
+            None => boxes(text, size),
+        };
+        let layout = Arc::new(layout);
+        if self.kept.len() >= KEPT {
+            self.kept.remove(0);
+        }
+        self.kept.push((text.to_owned(), key, layout.clone()));
+        Some(layout)
+    }
+
     fn shape(&mut self, text: &str, size: f32) -> Option<Layout> {
         let family = self.family.clone()?;
         let mut buffer = Buffer::new_empty(Metrics::relative(size, LINE_HEIGHT));
@@ -158,6 +207,9 @@ impl Engine {
         for run in buffer.layout_runs() {
             width = width.max(run.line_w);
             lines += 1;
+            if self.partial && run.glyphs.iter().any(|g| g.glyph_id == 0) {
+                return None;
+            }
             for g in run.glyphs {
                 let x = g.x + g.x_offset * g.font_size;
                 let y = run.line_y + g.y - g.y_offset * g.font_size;
@@ -283,6 +335,24 @@ mod tests {
         );
         assert!(l.path.is_some());
         assert!(boxes("", 20.0).path.is_none());
+    }
+
+    /// Text that is added while the search through all fonts runs must not change afterwards.
+    #[cfg(windows)]
+    #[test]
+    fn a_few_fonts_give_the_same_text_as_all_of_them() {
+        let mut quick = QUICK.as_ref().unwrap().lock().unwrap();
+        let mut all = all_fonts().lock().unwrap();
+        for text in ["0", "Check this value\nbefore Friday", "Één café: 5 €", ""] {
+            let (a, b) = (quick.layout(text, 32.0), all.layout(text, 32.0));
+            let (a, b) = (a.expect(text), b.unwrap());
+            assert_eq!((a.size, &a.path), (b.size, &b.path), "{text}");
+        }
+        // Emoji and other scripts are in other fonts.
+        for text in ["Done \u{1f600}", "\u{4e2d}\u{6587}"] {
+            assert!(quick.layout(text, 32.0).is_none(), "{text}");
+            assert!(all.layout(text, 32.0).is_some());
+        }
     }
 
     #[test]

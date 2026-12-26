@@ -16,7 +16,7 @@ mod text;
 pub use codec::{decode, encode, Format};
 pub use effects::register_builtin;
 pub use preview::Preview;
-pub use text::{measure_text, prepare_fonts, TextSize};
+pub use text::{measure_text, prepare_fonts, prepare_fonts_early, TextSize};
 
 use spyglass_core::{document::Document, Bitmap};
 

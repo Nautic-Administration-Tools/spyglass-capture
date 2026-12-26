@@ -357,8 +357,11 @@ fn find_recorder() -> Option<std::path::PathBuf> {
 fn open_studio(view: &View) -> Result<Child> {
     let program = std::env::current_exe()?
         .with_file_name(format!("spyglass-studio{}", std::env::consts::EXE_SUFFIX));
-    std::process::Command::new(&program)
+    let studio = std::process::Command::new(&program)
         .args(view.arguments())
         .spawn()
-        .with_context(|| format!("{} could not be started", program.display()))
+        .with_context(|| format!("{} could not be started", program.display()))?;
+    // The user clicked here, so only this program can let the new window come to the front.
+    spyglass_platform::allow_foreground(studio.id());
+    Ok(studio)
 }

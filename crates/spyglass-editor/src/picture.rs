@@ -6,7 +6,7 @@ use spyglass_core::{
     job::{Job, JobContext},
     Bitmap, Rect,
 };
-use spyglass_render::{prepare_fonts, Preview};
+use spyglass_render::{prepare_fonts_early, Preview};
 use std::sync::Arc;
 
 /// A new size is drawn when zooming pauses for this many seconds.
@@ -48,6 +48,8 @@ pub struct Picture {
 
 impl Picture {
     pub fn new(original: Arc<Bitmap>) -> Self {
+        // For the first text. The picture itself does not wait for it.
+        prepare_fonts_early();
         Self {
             original,
             shown: None,
@@ -153,7 +155,6 @@ impl Picture {
         self.wanted = None;
         let (original, document, ctx) = (self.original.clone(), document.clone(), ctx.clone());
         let work = move |_: &JobContext| {
-            prepare_fonts();
             let preview = Preview::new(&original, &document, size.0, size.1);
             let (w, h) = (preview.frame().width(), preview.frame().height());
             let images = tiles(w, h, largest.max(256) as u32)

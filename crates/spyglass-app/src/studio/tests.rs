@@ -248,6 +248,39 @@ fn unseen(
     root.is_some_and(|all| all.contains(&ViewportCommand::Minimized(false)))
 }
 
+/// The user clicks in the tray menu while another program covers the studio.
+#[test]
+fn a_window_that_is_asked_for_comes_above_the_others() {
+    let level = |level| ViewportCommand::WindowLevel(level);
+    let wanted = [
+        level(egui::WindowLevel::AlwaysOnTop),
+        level(egui::WindowLevel::Normal),
+        ViewportCommand::Focus,
+    ];
+    let world = World::new();
+    let settings = page(View::Settings);
+    let mut h = harness(Windows::new(
+        world.services.clone(),
+        Arc::default(),
+        settings,
+    ));
+    let raised = |h: &Harness<'_, Windows>| {
+        let output = h.output().viewport_output.get(&ViewportId::ROOT);
+        output.is_some_and(|o| o.commands.windows(3).any(|c| *c == wanted))
+    };
+    // It is visible after its first frame. Later frames leave the order of the windows alone.
+    let mut seen = 0;
+    for _ in 0..6 {
+        h.step();
+        seen += usize::from(raised(&h));
+    }
+    assert!(seen <= 1 && !raised(&h));
+    let ctx = h.ctx.clone();
+    h.state_mut().open(&ctx, View::Settings);
+    h.step();
+    assert!(raised(&h));
+}
+
 /// The user presses Edit after a capture while the only window of the studio is minimized. Without
 /// a drawn first window there is no new window.
 #[test]

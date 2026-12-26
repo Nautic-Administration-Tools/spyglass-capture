@@ -156,9 +156,14 @@ pub fn start(arguments: impl Iterator<Item = OsString>) -> Result<()> {
     let paths = Paths::find()?;
     log::start(paths.logs(), "spyglass-studio");
     let door = SharedDoor::default();
+    // When another studio opens the window, it may come to the front in our place.
+    spyglass_platform::allow_foreground(spyglass_platform::ANY_PROGRAM);
     let Some(_first) = claim(&paths, &request, &door)? else {
         return Ok(());
     };
+    if matches!(request.view, View::Edit(_) | View::Editor) {
+        spyglass_render::prepare_fonts_early();
+    }
     let services = Arc::new(Services::of_this_computer(paths));
     services.load_tools(request.without_plugins);
     // The other windows with a list of captures take them in themselves.

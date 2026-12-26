@@ -12,6 +12,7 @@ use crate::{
 };
 use eframe::egui::{
     vec2, Context, IconData, Key, Modifiers, Ui, ViewportBuilder, ViewportCommand, ViewportId,
+    WindowLevel,
 };
 use spyglass_ui_model::{icons::app_icon_rgba, studio::View};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,6 +24,9 @@ struct Window {
     /// Heard while it was minimized. egui repeats that until the window is drawn again.
     heard: bool,
     gone: bool,
+    /// Drawn once already. A window is only visible after that, and then it comes to the front.
+    drawn: bool,
+    raised: bool,
 }
 
 #[derive(Clone)]
@@ -47,6 +51,15 @@ pub struct Windows {
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Puts a window above those of other programs. Windows may refuse the keyboard to a program that
+/// the user did not click in, but a moment on the top level always brings the window in sight.
+fn raise(ctx: &Context, id: ViewportId) {
+    for level in [WindowLevel::AlwaysOnTop, WindowLevel::Normal] {
+        ctx.send_viewport_cmd_to(id, ViewportCommand::WindowLevel(level));
+    }
+    ctx.send_viewport_cmd_to(id, ViewportCommand::Focus);
 }
 
 pub fn page(view: View) -> Box<dyn Page> {
@@ -104,6 +117,8 @@ impl Windows {
                 closing: false,
                 heard: false,
                 gone: false,
+                drawn: false,
+                raised: false,
             })),
         });
     }
@@ -173,7 +188,7 @@ impl Windows {
         }
         drop(window);
         ctx.send_viewport_cmd_to(slot.id, ViewportCommand::Minimized(false));
-        ctx.send_viewport_cmd_to(slot.id, ViewportCommand::Focus);
+        raise(ctx, slot.id);
         ctx.request_repaint_of(slot.id);
     }
 
@@ -285,6 +300,13 @@ impl Window {
     fn show(&mut self, ui: &mut Ui, common: &Common) {
         if self.gone {
             return;
+        }
+        if !self.drawn {
+            self.drawn = true;
+            ui.ctx().request_repaint();
+        } else if !self.raised {
+            self.raised = true;
+            raise(ui.ctx(), ui.ctx().viewport_id());
         }
         let mut wishes = common.unfinished.show(ui, &common.services);
         wishes.extend(self.page.show(ui, &common.services));

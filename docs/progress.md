@@ -19,6 +19,8 @@ Release 0.3.1 made recording fast: videos on the graphics card with a setting to
 
 **Fixed:** `the_newest_state_of_the_plugins_is_loaded_last` failed now and then, because the list of plugins was saved without a second try when another program held the file for a moment. It passed 25 times in a row after the fix.
 
+**Changed after 0.4.0-alpha:** a capture no longer waits for the search through all fonts of the system before it shows. Text that is added during that search uses Segoe UI at once. Windows that are opened from the tray come above other programs. That last part is tested offscreen only, not on a real desktop.
+
 **Waiting for the owner:** results of the live test, and whether the encryption built into Windows is acceptable for sharing (see the open points).
 
 ## Status
@@ -68,6 +70,7 @@ Version 0.4.1-alpha, in development. 0.4.0-alpha is released and waits for its f
 | 2026-12-24 | Showing the finished overlay window | 96 to 184 ms before, 13 to 23 ms now | Small own window, 63 to 100% CPU. The toolkit activated the window first; now it appears first. |
 | 2026-12-24 | Key to painted overlay, real screen, hidden windows | 75 to 124 ms before, 82 to 126 ms after, first capture excluded: no clear difference | Three alternated runs, 50 to 85% CPU |
 | 2026-12-24 | Ways to copy the screen, 2880x1800, median | BitBlt 94 to 117 ms; DXGI 67 to 72 ms with a device kept, 195 to 419 ms without; Windows.Graphics.Capture 257 to 294 ms with a cached item | 20 each, 88 to 100% CPU |
+| 2026-12-26 | First search through the system fonts, which every first picture waited for | 6.9 s cold, 0.06 to 0.09 s once Windows has read the files | Shipped build settings, 740 files in the font folder. The preview itself takes 33 to 55 ms and decoding 23 to 87 ms at 3840x2160. |
 | 2026-12-24 | Private memory after the first use of Direct3D | 1.7 MB grows to 28 to 31 MB and stays, also after unloading | Same |
 | 2026-12-24 | Resident with real services, idle | 4.4 to 4.7 MB private; 5 to 8 MB after five captures | Release build, no keys registered |
 | 2026-12-24 | Windows file dialog | Adds 16.5 MB that stays, so it runs in a second copy of the program that ends | Debug build, private desktop |

@@ -3,7 +3,9 @@ use spyglass_core::{
     document::{Annotation, Cover, Document, Shape, Style},
     Bitmap, Point, Rect,
 };
-use spyglass_render::{edit, encode, prepare_fonts, render, Format, Preview};
+use spyglass_render::{
+    decode, edit, encode, measure_text, prepare_fonts, prepare_fonts_early, render, Format, Preview,
+};
 use std::time::Instant;
 
 const W: u32 = 3840;
@@ -111,6 +113,11 @@ fn time(name: &str, runs: usize, mut work: impl FnMut()) {
 }
 
 fn main() {
+    // The start of the editor: the search runs on its own thread, and the user adds a text.
+    prepare_fonts_early();
+    time("first text while the fonts load", 1, || {
+        measure_text("Check this value", 48.0);
+    });
     time("load system fonts (once)", 1, prepare_fonts);
     let (base, doc) = (desktop(), twenty());
     time("render 3840x2160, 20 annotations", 15, || {
@@ -166,5 +173,7 @@ fn main() {
             size = encode(&done, format).map_or(0, |b| b.len())
         });
         println!("{:<46} {:.2} MB", "", size as f64 / 1e6);
+        let file = encode(&done, format).expect("a picture");
+        time(&format!("decode {format:?}"), 9, || drop(decode(&file)));
     }
 }
