@@ -9,7 +9,11 @@ use crate::{
     },
     work::Work,
 };
-use eframe::egui::{self, Align, Label, RichText, Role, Sense, Ui, UiBuilder, WidgetInfo};
+use eframe::egui::{
+    self,
+    text::{LayoutJob, TextFormat},
+    Align, FontSelection, Label, RichText, Role, Sense, Ui, UiBuilder, WidgetInfo,
+};
 use spyglass_core::{
     ai::{Reading, Subtitles},
     sound::Said,
@@ -37,6 +41,7 @@ impl Transcript {
     ) -> Option<u64> {
         let said = Self::said(result, around.edit);
         self.tools(ui, services, result, &said, may_redo);
+        let mut play = self.speakers(ui, services, result, &said, around.edit.is_some(), may_redo);
         if said.is_empty() {
             controls::muted(ui, "Everything that was said is cut out of the recording.");
         }
@@ -47,7 +52,6 @@ impl Transcript {
                 .map(|s| (s.index, s.segment.from_ms))
         });
         let playable = around.edit.is_some();
-        let mut play = None;
         for line in &said {
             let now = playing == Some((line.index, line.segment.from_ms));
             if self.correcting {
@@ -119,17 +123,20 @@ impl Transcript {
     fn field(&mut self, ui: &mut Ui, services: &Arc<Services>, result: &Reading, line: &Said) {
         let index = line.index;
         let at = time(line.segment.from_ms);
-        let draft = self
-            .drafts
-            .entry(index)
-            .or_insert_with(|| (line.segment.text.clone(), line.segment.text.clone()));
         let response = ui
             .horizontal(|ui| {
                 controls::muted(ui, &at);
+                self.choose_speaker(ui, services, result, line);
+                let text = &line.segment.text;
+                let draft = self.drafts.entry(index);
+                let draft = draft.or_insert_with(|| (text.clone(), text.clone()));
                 let width = ui.available_width() - 4.0;
                 controls::field(ui, &format!("Text at {at}"), &mut draft.1, "", width)
             })
             .inner;
+        let Some(draft) = self.drafts.get_mut(&index) else {
+            return;
+        };
         if response.lost_focus() && draft.0 != draft.1 {
             let (before, text) = draft.clone();
             self.drafts.remove(&index);
@@ -193,7 +200,11 @@ fn row(ui: &mut Ui, line: &Said, now: bool, playable: bool) -> Option<u64> {
             ui.set_width(ui.available_width());
             let small = RichText::new(&at).size(12.0).color(color(p.muted));
             ui.add_sized([52.0, 18.0], Label::new(small).selectable(false));
-            let text = RichText::new(format!("{who}{}", segment.text)).color(color(p.text));
+            let mut text = LayoutJob::default();
+            let font = FontSelection::Default.resolve(ui.style());
+            let part = |tint| TextFormat::simple(font.clone(), color(tint));
+            text.append(&who, 0.0, part(p.accent));
+            text.append(&segment.text, 0.0, part(p.text));
             ui.add(Label::new(text).wrap().selectable(!playable));
         });
     });

@@ -6,5 +6,11 @@ $body = (ConvertFrom-Markdown -Path (Join-Path $root 'docs\user-guide.md')).Html
 # Other documents are not beside the page, so their links lead to the project.
 $docs = 'https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/docs/'
 $body = [regex]::Replace($body, 'href="(?![a-z]+:|#)([^"]+)"', "href=`"$docs`$1`"")
+# The pictures go into the page itself, so that it stays one file.
+$body = [regex]::Replace($body, 'src="\.\./([^"]+\.png)"', {
+        param($found)
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $root $found.Groups[1].Value))
+        'src="data:image/png;base64,' + [Convert]::ToBase64String($bytes) + '"'
+    })
 $page = Get-Content (Join-Path $PSScriptRoot 'help.html') -Raw
 [IO.File]::WriteAllText($Output, $page.Replace('<!--GUIDE-->', $body))

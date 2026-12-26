@@ -12,6 +12,7 @@
   nav a:hover, main a { color: var(--accent); }
   nav a.sub { padding-left: 1rem; font-size: .9rem; }
   h2 { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 2rem; }
+  img { max-width: 100%; max-height: 34rem; border: 1px solid var(--line); border-radius: 6px; }
   table { border-collapse: collapse; }
   td, th { border: 1px solid var(--line); padding: .3rem .6rem; text-align: left; }
   mark { background: #ffd54a; color: #000; }
@@ -45,6 +46,11 @@
       parts.push({ part, link });
     }
     part.append(node);
+  }
+  // The search writes the parts again and again, so the pictures leave the text.
+  for (const img of guide.querySelectorAll('img[src^="data:"]')) {
+    const bytes = Uint8Array.from(atob(img.src.split(",")[1]), c => c.charCodeAt(0));
+    img.src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
   }
   const plain = parts.map(p => p.part.innerHTML);
   function mark(node, words) {

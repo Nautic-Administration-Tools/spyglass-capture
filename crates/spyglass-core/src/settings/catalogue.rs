@@ -539,6 +539,27 @@ static CATALOGUE: &[SettingInfo] = &[
         &["transcribe", "speech", "subtitles", "captions", "notes"],
     ),
     advanced(
+        "ai.tell_speakers",
+        Page::Ai,
+        "Tell speakers apart",
+        &["who", "meeting", "speaker", "voice", "diarization", "names"],
+    ),
+    advanced(
+        "ai.remember_voices",
+        Page::Ai,
+        "Remember voices",
+        &[
+            "speaker",
+            "recognise",
+            "recognize",
+            "people",
+            "names",
+            "forget",
+            "privacy",
+            "print",
+        ],
+    ),
+    advanced(
         "ai.name_recordings",
         Page::Ai,
         "Name recordings after what was said",

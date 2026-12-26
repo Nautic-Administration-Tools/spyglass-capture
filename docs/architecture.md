@@ -59,7 +59,7 @@ The studio starts the recorder itself with `Listen` to fill the list of sources 
 studio, resident, Explorer, assistant
         | one JSON file per job in <data>/ai/queue, moved by renaming
 spyglass-ai work            one at a time (worker.lock); ends when nothing waits
-  |- spyglass-ai speech     loads sherpa-onnx and the speech model
+  |- spyglass-ai speech     loads sherpa-onnx, the speech model and the voices
   |- spyglass-ai read       opens pictures and PDF files (Windows OCR, pdfium)
   |- llama-server           the vision model, on 127.0.0.1 with a random port and key
         | results/<id>.json is the truth; changed/<id> tells the history
@@ -75,6 +75,8 @@ studio: History::take_in_results puts it in the SQLite index
 - `spyglass-ai mcp` serves AI assistants over standard input and output, see [agents.md](agents.md). It asks the resident for captures and recordings.
 
 The sound editor of the studio keeps a list of pieces (`spyglass_core::sound::Edit`). The file on the disk changes only with "Overwrite"; saving writes a new recording and cuts the transcript along.
+
+Who speaks is found by the same child before it listens for words: turns and voice prints for each block of two minutes, joined over the whole recording in `speech/voices.rs`. `steps/speakers.rs` gives the names. The voices of a recording are in its result (`Reading.voices`), the people that the user named are in `ai/voices.json` (`VoiceStore`). Neither is ever exported. See [speakers-plan.md](speakers-plan.md).
 
 ## Tidying the history
 

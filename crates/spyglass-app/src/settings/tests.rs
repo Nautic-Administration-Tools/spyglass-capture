@@ -535,3 +535,40 @@ fn text_and_ai_asks_before_anything_goes_online() {
     stage.wait_for("Start your assistant again");
     stage.shot("settings-ai-assistants");
 }
+
+#[test]
+fn known_voices_get_another_name_or_are_forgotten() {
+    use spyglass_core::ai::{voices::Print, NamedBy, Voice, VoiceStore};
+    let world = World::new();
+    let store = VoiceStore::new(world.services.paths.ai());
+    for (name, values) in [("Robin", [1.0, 0.0]), ("Sam", [0.0, 1.0])] {
+        let voice = Voice {
+            name: name.into(),
+            seconds: 30,
+            named_by: NamedBy::User,
+            print: Print::new(&values),
+        };
+        store.learn("r", &voice, true).unwrap();
+    }
+    let names = || {
+        let people = store.read().unwrap().people;
+        people.into_iter().map(|p| p.name).collect::<Vec<_>>()
+    };
+    let mut stage = world.open(SettingsPage::showing(true, None));
+    stage.type_in("Search all settings", "voices");
+    stage.wait_for("Forget Sam");
+    stage.shot("settings-voices");
+    stage.click("Rename Sam");
+    stage.type_in("New name of Sam", "");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.type_in("New name of Sam", "Kim");
+    stage.click("Save name");
+    stage.wait_for("Forget Kim");
+    assert_eq!(names(), ["Kim", "Robin"]);
+    stage.click("Forget Robin");
+    stage.until("one voice", |_| names() == ["Kim"]);
+    stage.click("Forget all voices");
+    assert_eq!(names(), ["Kim"], "asked first");
+    stage.click("Forget them");
+    stage.until("no voices", |_| names().is_empty());
+}

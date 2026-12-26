@@ -1,6 +1,7 @@
 //! The controls of "Text and AI".
 mod backlog;
 mod online;
+mod voices;
 
 use crate::{
     ai::text::area,
@@ -75,6 +76,7 @@ pub struct AiRows {
     asked: bool,
     new_key: String,
     categories: Option<String>,
+    voices: voices::VoiceList,
     /// The service that waits for the user to agree.
     pub(super) asking: Option<OnlineService>,
 }
@@ -82,6 +84,10 @@ pub struct AiRows {
 pub fn help(id: &str) -> &'static str {
     match id {
         "ai.speech_model" => "Downloaded the first time you use it.",
+        "ai.tell_speakers" => "Needs a download of 33 MB, once.",
+        "ai.remember_voices" => {
+            "Give a speaker a name in a transcript, and Spyglass knows the voice next time. A voice print can identify somebody, so it never leaves this computer. Tell the others about it."
+        }
         "ai.name_recordings" => "Only recordings with a transcript. You can undo a name.",
         "ai.transcript_folder" => "They are always kept in Spyglass.",
         "ai.text_level" => "Careful gives better headings and tables, and is much slower.",
@@ -278,6 +284,13 @@ impl AiRows {
             }
             "ai.transcribe_audio" => drop(switch(ui, &mut s.ai.transcribe_audio, name)),
             "ai.transcribe_video" => drop(switch(ui, &mut s.ai.transcribe_video, name)),
+            "ai.tell_speakers" => drop(switch(ui, &mut s.ai.tell_speakers, name)),
+            "ai.remember_voices" => {
+                ui.add_enabled_ui(s.ai.tell_speakers, |ui| {
+                    switch(ui, &mut s.ai.remember_voices, name);
+                });
+                self.voices.show(ui, services);
+            }
             "ai.name_recordings" => drop(switch(ui, &mut s.ai.name_recordings, name)),
             "ai.transcript_folder" => {
                 if let Some(folder) = &s.ai.transcript_folder {

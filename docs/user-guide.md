@@ -10,6 +10,8 @@
 
 The first time, this window shows your key and a button to try it.
 
+![The window of Spyglass with every way to capture, Help and Buy me a coffee](../screenshots/help/home.png)
+
 **Without installing:** unzip the portable copy to a folder of your own, for example `Documents\Spyglass`, and start `spyglass.exe`.
 
 To change the start with Windows later, right-click the tray icon and choose **Start with Windows**, or use the first switch in **Settings**. It then waits in the tray, without a window.
@@ -33,9 +35,13 @@ Right-click the icon next to the clock. The menu has every capture, **Record a v
 
 Press the key, drag, and let go. The picture is copied and saved, so you can paste it at once with Ctrl + V. **Esc** or a right click cancels. The capture also stops when you switch to another program.
 
+![Dragging an area of the screen, with the size and a magnifier at the pointer](../screenshots/help/capture.png)
+
 The bar at the top of the screen also has All screens, Delay and Copy text. The tray icon offers the same.
 
 A small panel then offers Copy, Edit, Save as, Share and Pin. Pin keeps the picture on top of your other windows. The panel goes away by itself, and your capture stays in the history.
+
+![The panel after a capture, with Copy, Edit, Save as, Share and Pin](../screenshots/help/panel.png)
 
 Captures are saved in `Pictures\Spyglass`.
 
@@ -51,6 +57,8 @@ Recordings have keys too, but none is set at first: **Record a video** and **Sta
 2. Drag an area or click a window. **F** records a whole screen.
 3. Choose how to record, and then **Record**. Spyglass remembers your choices.
 4. After a countdown the recording starts. A small bar shows the time, with **Pause**, **Stop** and **Discard**.
+
+![The choices before a video: sound, webcam, quality and size](../screenshots/help/video.png)
 
 Press the capture key, choose **Stop** or use **Stop recording** in the tray menu to finish. The panel then offers **Edit** (which shows it in the editor), **Play**, **Show in folder** and **Copy**. The video is an MP4 file (H.264 and AAC) in the folder for captures.
 
@@ -73,6 +81,8 @@ Record as many sources as you like at the same time, for example your microphone
 2. Tick what to record. The bar beside each source moves when there is sound.
 3. Choose **Start recording**. You can close the window.
 
+![Choosing the microphone, the sound of the computer and programs such as Teams](../screenshots/help/audio.png)
+
 A small bar shows the time and the level of each source, with **Pause**, **Stop** and **Discard**. Drag it where you like. Captures and videos do not stop the audio, and neither does a locked screen. Quitting stops and saves it.
 
 - For a Teams call, tick **My microphone** and **Teams**. Then other programs are not recorded.
@@ -94,7 +104,7 @@ Spyglass writes down what is said in a recording, on your own computer. It knows
 The first time, Spyglass asks to download a speech model. You see its name, size and licence first. After that no internet is needed. A notice tells you when the transcript is ready. You can go on working or close the window in the meantime.
 
 - **A name from what was said:** the recording gets its date, its time and a short title, such as `2026-12-26 14.05 Berth plan for Friday`. **Undo name** in the history gives the earlier name back. Turn it off with **Name recordings after what was said**.
-- **Who said what:** record with **Also keep each source in its own file**. Then each line starts with its source, for example **My microphone** or **Teams**. Voices from the same source are not told apart.
+- **Who said what:** see [Who speaks](#who-speaks).
 - **Click a time** beside a line to hear it. **Correct text** changes a line, and **Looks right** marks the transcript as checked.
 - **Save transcript as** writes text, Markdown, JSON, XML or subtitles (SRT, VTT). To keep a copy of every transcript in another folder, set **Also save transcripts somewhere else**.
 
@@ -106,9 +116,38 @@ The first time, Spyglass asks to download a speech model. You see its name, size
 
 A transcript can hold mistakes, mostly in names and numbers. Listen again before you rely on it.
 
+![A recording with its sound waves, two speakers and the lines of the transcript](../screenshots/help/transcript.png)
+
+### Who speaks
+
+When more than one person speaks, Spyglass puts **Speaker 1**, **Speaker 2** and so on before the lines. The first time that you choose **Transcribe**, it asks to download two small models (33 MB). Transcripts that start by themselves have speakers from then on too.
+
+**Give a speaker a name:** click the speaker above the lines, type the name and choose **Save name**. **Listen** plays a piece of that voice. All lines of the speaker get the name.
+
+![The name of a speaker, with Remember this voice, Save name and Listen](../screenshots/help/speaker.png)
+
+**Next time by itself:** with **Remember this voice** on, Spyglass knows the voice in the next recording and writes the name. It says so above the lines. Is it somebody else? Click the name and type the right one. Spyglass learns from the names that you give, never from its own guess.
+
+**When it is not right:**
+
+- One person has two numbers: give both the same name. They become one speaker.
+- There are too many or too few speakers: choose **Wrong number of speakers?**, say how many there are, and transcribe again. Names that you gave stay.
+- One line has the wrong speaker: choose **Correct text** and pick the speaker before that line.
+- An older transcript has no speakers: choose **Tell speakers apart**.
+
+**Your microphone and Teams apart:** record with **Also keep each source in its own file**. A source with one voice is then called by its name, such as **My microphone**, until you give the voice a name.
+
+It works best when people speak one after the other, near a microphone. Very short remarks, people who talk at the same time and voices that are much alike can go wrong. With Whisper, a sentence always has one speaker, because Whisper does not say when each word was spoken.
+
+**Voices are personal.** To recognise somebody, Spyglass keeps the voice as a row of numbers, a voice print. A voice print can identify a person, and in many countries it is protected by law, such as the GDPR. Tell the others that you record and that Spyglass remembers voices, and ask whether they agree. Voice prints stay on your computer. They are never sent, exported or shown to an AI assistant. Under **Settings**, **Text and AI** you can rename or forget each voice, forget all, or turn off **Remember voices** or **Tell speakers apart**.
+
+![The known voices in the settings, with Rename, Forget and Forget all voices](../screenshots/help/voices.png)
+
 ## Edit a sound recording
 
 Click an audio recording in the editor. You see its sound waves.
+
+![The sound editor with a selected part and the buttons to edit it](../screenshots/help/sound.png)
 
 1. Drag over the part you mean, or type the times under the waves.
 2. Choose **Delete** to cut it out, or **Keep only this**. **More** offers **Cut**, **Copy**, **Paste**, **Silence**, **Louder**, **Softer**, **Fade in** and **Fade out**.
@@ -126,6 +165,8 @@ Open a picture and choose **Text and tags**, or choose one or more captures in t
 - **Describe and tag** suggests a title, a category, a description, the name of the program and tags. This needs the vision model (3.0 GB to download, and about 5 GB of memory while it works).
 
 Change what is wrong, and choose **Looks right**. Spyglass never overwrites your corrections. The history finds all text and tags, and filters by tag, by category and by **To check**: the results that Spyglass is not certain about.
+
+![The text and tags of a capture beside the picture](../screenshots/help/text.png)
 
 Pages that were scanned sideways or upside down are turned first.
 
@@ -146,6 +187,8 @@ With **Folder rules** you tell Spyglass how to read the files in one folder, for
 3. Choose **Try** with one file. Correct what is wrong and choose **Use as an example**. Up to five examples go along with every file.
 4. Save. New files in the folder are then converted by themselves while Spyglass runs.
 
+![Folder rules: the format, how carefully to read, and values to find](../screenshots/help/rules.png)
+
 This is how you teach Spyglass your files. The model itself does not change: it gets your explanation and examples each time. When a value that you need is not found, it stays empty and the file is marked **To check**.
 
 The rules are in the file `spyglass-rules.toml` in that folder, so you can copy them to another folder.
@@ -156,6 +199,8 @@ The rules are in the file `spyglass-rules.toml` in that folder, so you can copy 
 2. At **Read new captures by themselves**, choose **Get the text**, or **Text, description and tags**.
 3. For videos and audio recordings, turn on **Write a transcript of videos** or **Write a transcript of audio recordings**. They get a transcript, but no description or tags.
 
+![The settings for text and AI](../screenshots/help/settings.png)
+
 This works for what you capture from then on. **Read the captures I already have** adds the files in your capture folder that were not read yet. They are read on your own computer, never by an online service.
 
 **Speed of work in the background** says how much of the processor this may take. **Quiet** uses only time that nothing else needs.
@@ -163,6 +208,8 @@ This works for what you capture from then on. **Read the captures I already have
 ## Work in the background, and memory
 
 **Background work** shows what runs, what waits and what is in memory. You can pause it, stop one file or try again.
+
+![Background work: what runs, what waits and what did not work](../screenshots/help/work.png)
 
 - One file is done at a time. When the work is done, the models leave the memory at once. To do many files one after another with pauses between them, set **Keep a model ready after use** to a few minutes.
 - Choose how much of the processor it may take: **Quiet**, **Balanced** or **Full speed**. There is one choice for what you ask for and one for work in the background.
@@ -188,6 +235,8 @@ Claude, Codex and other assistants can search your captures, take a screenshot, 
 
 Choose **Edit** after a capture, or open the editor without one from the home window.
 
+![The editor with the tools at the top, the properties at the right and recent captures at the bottom](../screenshots/help/editor.png)
+
 - At the top: **History**, **Open file** (Ctrl + O), **New capture**, **Settings**, **Coffee**, the drawing tools, and **Copy**, **Save as**, **Overwrite** and **Share**.
 - At the right: two tabs. **Properties** has ready-made quick styles, colour, thickness and other settings of the tool or the chosen shape, and **Effects**. **Text and tags** reads and describes the picture, and holds its tags. In a narrow window, choose **Properties** to see them.
 - At the bottom: **Recent captures**, your whole history with the newest at the left. Scroll with the mouse wheel or the bar. Click a capture to open it. A right click (or Shift + F10) offers **Copy**, **Show file** and **Delete**. A video or audio recording shows in the place of the picture, with **Play**, **Show in folder** and **Copy file**. Search for a name, a program, a tag or a word in the text (Ctrl + F), and press Enter to open the first one. Show only **Pictures**, **Videos** or **Audio** with the filter. **Hide** removes the strip until you close the window.
@@ -210,11 +259,15 @@ An effect makes a new capture. The one you started with stays as it was.
 
 Choose **History** in the editor, the home window or the tray. It is a window of its own. Search for a title, a program or a file name, or choose a date. Show one type only, or group the captures by day, month or type. Choose a capture to copy, edit or share it. **Edit** or a double click opens it in the editor. **Add to favourites** makes it easy to find. **Delete** moves the file to the recycle bin. You can also remove it from the history and keep the file. Either way, the text and tags that were read from it are deleted too.
 
+![The history with a search, filters and the captures](../screenshots/help/history.png)
+
 **Delete several captures:** choose them with Ctrl or Shift and press **Delete**. **Clean up old...** does the same for everything older than a number of months (18 to start with), without the favourites. Documents and the separate files of recordings stay where they are.
 
 **Files that you delete yourself:** every two weeks Spyglass removes from the history the captures whose files you deleted or moved in Explorer, with what was read from them. It does this in the background at low priority. Favourites stay, and so does everything on a disk or network share that is away. If you moved a file, choose **Find file** before that, so the capture stays.
 
 ## Share
+
+![Choosing where a picture may go: a folder, a website, or an email or chat](../screenshots/help/share.png)
 
 For an email or a chat, choose **Copy** and paste the picture there.
 
@@ -257,7 +310,7 @@ Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and
 
 - No scrolling capture, presets, GIF or trimming of videos yet.
 - Reading with ChatGPT or with a key of the Claude API was not tried with a real account.
-- Two people who speak through the same source are not told apart.
+- Telling speakers apart was tried with meetings made of public recordings, not with a real meeting.
 - The vision model needs a computer with 16 GB of memory or more. It uses the graphics card when it can, and works without one too.
 - Recording sound of real devices and of Teams was not tried yet. Make a short test before an important call.
 - Save as may open slowly.

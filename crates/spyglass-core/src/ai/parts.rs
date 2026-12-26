@@ -21,6 +21,8 @@ pub enum Part {
     Parakeet,
     WhisperSmall,
     WhisperTurbo,
+    /// pyannote and WeSpeaker, tell who speaks.
+    Speakers,
     /// llama.cpp, runs the vision model.
     VisionEngine,
     Vision,
@@ -183,6 +185,26 @@ const WHISPER_TURBO: About = About {
         ),
     ],
 };
+const SPEAKERS: About = About {
+    folder: "speakers-pyannote3-resnet34",
+    name: "Tells speakers apart",
+    licence: "MIT, by CNRS (pyannote), and CC-BY-4.0, by WeSpeaker",
+    from: "huggingface.co/csukuangfj",
+    downloads: &[
+        file(
+            "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx",
+            "turns.onnx",
+            5_992_913,
+            "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+        ),
+        file(
+            "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/wespeaker_en_voxceleb_resnet34_LM.onnx",
+            "voice.onnx",
+            26_530_589,
+            "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
+        ),
+    ],
+};
 const VISION_ENGINE: About = About {
     folder: "llama-b13718",
     name: "Vision engine (llama.cpp b13718)",
@@ -232,12 +254,13 @@ const PDF: About = About {
 const READY: &str = "ready.json";
 
 impl Part {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::SpeechEngine,
         Self::Silences,
         Self::Parakeet,
         Self::WhisperSmall,
         Self::WhisperTurbo,
+        Self::Speakers,
         Self::VisionEngine,
         Self::Vision,
         Self::Pdf,
@@ -250,6 +273,7 @@ impl Part {
             Self::Parakeet => &PARAKEET,
             Self::WhisperSmall => &WHISPER_SMALL,
             Self::WhisperTurbo => &WHISPER_TURBO,
+            Self::Speakers => &SPEAKERS,
             Self::VisionEngine => &VISION_ENGINE,
             Self::Vision => &VISION,
             Self::Pdf => &PDF,
@@ -314,6 +338,10 @@ pub fn needed(work: &Work, settings: &AiSettings, careful: bool) -> Vec<Part> {
         parts.extend(Part::of_speech(
             work.speech_model.unwrap_or(settings.speech_model),
         ));
+        // What starts by itself has nobody to ask, so it uses this only when it is there.
+        if settings.tell_speakers && work.by_hand() {
+            parts.push(Part::Speakers);
+        }
     }
     let is_pdf = work
         .file
@@ -370,7 +398,16 @@ mod tests {
             [Part::Pdf]
         );
         let speech = needed(&work("a.m4a", &[Want::Transcript]), &settings, false);
-        assert_eq!(speech, Part::of_speech(SpeechModel::Parakeet));
+        assert_eq!(speech[..3], Part::of_speech(SpeechModel::Parakeet));
+        assert_eq!(speech[3..], [Part::Speakers]);
+        let by_itself = Work {
+            by_itself: true,
+            ..work("a.m4a", &[Want::Transcript])
+        };
+        assert_eq!(needed(&by_itself, &settings, false).len(), 3);
+        settings.tell_speakers = false;
+        let without = needed(&work("a.m4a", &[Want::Transcript]), &settings, false);
+        assert_eq!(without.len(), 3);
         let mut describe = work("a.png", &[Want::Describe]);
         assert_eq!(needed(&describe, &settings, false), Part::OF_VISION);
         settings.online.service = Some(OnlineService::ChatGpt);

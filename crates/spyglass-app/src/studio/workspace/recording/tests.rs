@@ -1,3 +1,5 @@
+mod speakers;
+
 use super::*;
 use crate::{
     page::{Page, Wish},
@@ -711,6 +713,8 @@ fn pictures_of_the_page() {
     pictures("long", &world, &long, None);
     transcribed(&world, &short);
     pictures("transcript", &world, &short, None);
+    speakers::heard(&world, &short);
+    pictures("speakers", &world, &short, None);
     let path: PathBuf = short.path.clone();
     assert!(path.exists());
 }

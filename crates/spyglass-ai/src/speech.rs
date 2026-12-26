@@ -3,18 +3,30 @@
 mod cut;
 mod engine;
 mod sentences;
+mod voices;
 
 use crate::live::{Live, Step, Trouble};
 use anyhow::Result;
 use cut::{Cutter, Piece, RATE};
-use engine::{Engine, Silences};
+use engine::{Engine, Silences, Speakers};
+pub use sentences::Line;
 use serde::{Deserialize, Serialize};
-use spyglass_core::ai::{Segment, SpeechModel};
+use spyglass_core::ai::SpeechModel;
 use spyglass_platform::sound::SoundFile;
 use std::{
     io::{BufRead, Write},
     path::PathBuf,
 };
+pub use voices::Heard as HeardVoice;
+use voices::{Listener, Timeline};
+
+/// To say who speaks.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AskSpeakers {
+    pub folder: PathBuf,
+    /// `None`: find out.
+    pub count: Option<usize>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ask {
@@ -27,14 +39,28 @@ pub struct Ask {
     pub threads: usize,
     /// The files to write out, with the name of who speaks. One without a name is the usual case.
     pub tracks: Vec<(PathBuf, String)>,
+    /// `None`: nobody wants to know who speaks.
+    pub speakers: Option<AskSpeakers>,
+}
+
+/// All that was heard in one recording.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Told {
+    pub lines: Vec<Line>,
+    pub voices: Vec<HeardVoice>,
+    /// Why nobody can say who speaks. The words are there.
+    pub no_voices: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "said")]
 enum Said {
     Loaded,
+    Listening { part: u64, whole: u64 },
+    Voices { voices: Vec<HeardVoice> },
+    NoVoices { message: String },
     Progress { part: u64, whole: u64 },
-    Segments { segments: Vec<Segment> },
+    Lines { lines: Vec<Line> },
     Failed { message: String },
     Done,
 }
@@ -85,8 +111,20 @@ fn transcribe(ask: &Ask, engine: &Engine, say: &mut dyn FnMut(Said) -> Result<()
         lengths.push(open(path)?.length_ms().max(1));
     }
     let whole: u64 = lengths.iter().sum();
+    let mut who = None;
+    if let Some(speakers) = &ask.speakers {
+        match listen(ask, speakers, whole, say)? {
+            Ok(timeline) => {
+                let voices = timeline.voices.clone();
+                say(Said::Voices { voices })?;
+                who = Some(timeline);
+            }
+            // The words matter more than who said them.
+            Err(message) => say(Said::NoVoices { message })?,
+        }
+    }
     let mut before = 0;
-    for ((path, speaker), length) in ask.tracks.iter().zip(&lengths) {
+    for (track, ((path, speaker), length)) in ask.tracks.iter().zip(&lengths).enumerate() {
         let mut sound = open(path)?;
         let mut silences = Silences::load(&ask.engine, &ask.silences).map_err(plain)?;
         let mut cutter = Cutter::default();
@@ -95,12 +133,13 @@ fn transcribe(ask: &Ask, engine: &Engine, say: &mut dyn FnMut(Said) -> Result<()
                 let from_ms = piece.start * 1000 / u64::from(RATE);
                 let until = from_ms + piece.samples.len() as u64 * 1000 / u64::from(RATE);
                 let heard = hear_all(engine, &piece).map_err(plain)?;
-                let mut segments = sentences::split(&heard, from_ms, until);
-                segments
+                let who = who.as_ref().map(|timeline| (timeline, track));
+                let mut lines = sentences::split(&heard, from_ms, until, who);
+                lines
                     .iter_mut()
-                    .for_each(|s| s.speaker.clone_from(speaker));
-                if !segments.is_empty() {
-                    say(Said::Segments { segments })?;
+                    .for_each(|l| l.segment.speaker.clone_from(speaker));
+                if !lines.is_empty() {
+                    say(Said::Lines { lines })?;
                 }
                 say(Said::Progress {
                     part: before + until.min(*length),
@@ -122,6 +161,43 @@ fn transcribe(ask: &Ask, engine: &Engine, say: &mut dyn FnMut(Said) -> Result<()
         })?;
     }
     Ok(())
+}
+
+/// Goes through all tracks for the voices alone. The inner error is about the voices only.
+fn listen(
+    ask: &Ask,
+    speakers: &AskSpeakers,
+    whole: u64,
+    say: &mut dyn FnMut(Said) -> Result<()>,
+) -> Result<std::result::Result<Timeline, String>> {
+    let engine = match Speakers::load(&ask.engine, &speakers.folder, ask.threads) {
+        Ok(engine) => engine,
+        Err(e) => return Ok(Err(e)),
+    };
+    let mut listener = Listener::default();
+    let mut before = 0;
+    for (path, _) in &ask.tracks {
+        let mut sound = SoundFile::open(path, RATE, 1).map_err(|e| anyhow::anyhow!(e))?;
+        let mut told = 0;
+        while let Some(samples) = sound.read().map_err(|e| anyhow::anyhow!(e))? {
+            let done = match listener.feed(&engine, &samples) {
+                Ok(ms) => ms,
+                Err(e) => return Ok(Err(e)),
+            };
+            if done > told {
+                told = done;
+                let part = before + done;
+                say(Said::Listening { part, whole })?;
+            }
+        }
+        if let Err(e) = listener.next_track(&engine) {
+            return Ok(Err(e));
+        }
+        before += sound.length_ms();
+        let part = before;
+        say(Said::Listening { part, whole })?;
+    }
+    Ok(Ok(listener.finish(speakers.count)))
 }
 
 /// A model can fall silent in the middle of a piece, for example when somebody goes on in another
@@ -169,10 +245,10 @@ fn holes(words: &[(u64, String)], speech: &[(u64, u64)]) -> Vec<(u64, u64)> {
 }
 
 /// Lets the child write out one recording. `child` stays loaded for the next one.
-pub fn hear(child: &mut crate::child::Child, ask: &Ask, live: &mut Live) -> Step<Vec<Segment>> {
+pub fn hear(child: &mut crate::child::Child, ask: &Ask, live: &mut Live) -> Step<Told> {
     child.send(ask)?;
     live.tell("Loading the speech model", 0, 0);
-    let mut all = Vec::new();
+    let mut told = Told::default();
     loop {
         match child.next(live)? {
             None => return Err(Trouble::say("The speech engine stopped unexpectedly")),
@@ -180,13 +256,19 @@ pub fn hear(child: &mut crate::child::Child, ask: &Ask, live: &mut Live) -> Step
                 live.status.loaded = Some((ask.model.label().into(), child.memory()));
                 live.tell("Transcribing", 0, 0);
             }
+            Some(Said::Listening { part, whole }) => {
+                live.tell("Finding out who speaks", part, whole)
+            }
+            Some(Said::Voices { voices }) => told.voices = voices,
+            Some(Said::NoVoices { message }) => told.no_voices = Some(message),
             Some(Said::Progress { part, whole }) => live.tell("Transcribing", part, whole),
-            Some(Said::Segments { segments }) => all.extend(segments),
+            Some(Said::Lines { lines }) => told.lines.extend(lines),
             Some(Said::Failed { message }) => return Err(Trouble::Failed(message)),
             Some(Said::Done) => break,
         }
     }
-    Ok(sentences::together(all))
+    told.lines = sentences::together(told.lines);
+    Ok(told)
 }
 
 #[cfg(test)]

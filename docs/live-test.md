@@ -55,6 +55,7 @@ Tell everybody in a call before you record it.
 Use files that hold nothing private.
 
 1. Record audio for a minute with **Write a transcript of audio recordings** on. A notice says that the transcript is ready. The recording has a name with date, time and subject. **Undo name** gives the earlier name back.
+   Do the same with a conversation of two or three people who agree to it, and choose **Transcribe** once so that the models for speakers are downloaded. Each line must have the right speaker. Name everybody, record them again, and see whether the names come by themselves. A stranger must stay **Speaker 1**. Then forget all voices in the settings.
 2. Open that recording in the editor. Play it, click a time in the transcript, cut a piece out and save. The original must be unchanged, and the new one must sound right at the cut.
    Do it again with **Overwrite**. The recording is shorter now, and the version before is in the recycle bin. Restore it: it must play as before. Do the same with a picture in which you hid something, and look whether its shapes are back.
 3. Transcribe a recording while it plays. It must get its name after the player stops, or keep its name when the player holds it for longer than a few seconds.

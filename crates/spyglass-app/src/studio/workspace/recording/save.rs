@@ -205,6 +205,7 @@ fn keep_transcript(services: &Services, from: &Path, to: &Path, edit: &Edit) {
         result.made = old.made.clone();
         result.found = old.found.clone();
         result.corrected = old.corrected.clone();
+        result.voices = old.voices.clone();
         result.reviewed = old.reviewed;
         cut_lines(result, edit);
     };

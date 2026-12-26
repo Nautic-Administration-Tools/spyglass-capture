@@ -6,6 +6,10 @@
 
 **Also built on 26 December 2026, not tried live:** one page of help with a search, made by `scripts/help.ps1` from the user guide while packaging, and opened from the tray menu, the capture bar, the editor and the window of Spyglass; **Buy me a coffee** beside it; and **Show in editor** as the main way to open a recording, video or document. Tested offscreen, and the page was looked at in Edge.
 
+**Telling speakers apart, built on 26 December 2026, not tried with a real meeting.** The plan and the measurements are in [speakers-plan.md](speakers-plan.md). The real worker with the real models found every speaker in three meetings made of public recordings, and recognised two people in a second, noisy recording. Tested offscreen: naming, remembering, correcting a name, one speaker for two, another speaker for a line, and forgetting voices. Not tried: the download of the new part through the window, a real microphone, separate sources with real sound, Whisper with speakers, languages other than English, and recordings of an hour or more.
+
+The guide has pictures now. `scripts/screenshots.ps1` draws them with made-up content, and `scripts/help.ps1` puts them inside the page of help.
+
 **Version 0.4.1-alpha was released on 26 December 2026**, unsigned. It holds everything below that says "not tried live".
 
 **Added just before the release:** a tip link to https://ko-fi.com/mimocode in the settings, the README and `.github/FUNDING.yml`; a **Settings** button in the editor; and **Read the captures I already have** under **Text and AI**, which queues the unread files of the capture folder as background work on this computer only. Tested offscreen, not tried live. Videos get a transcript only, no description or tags.

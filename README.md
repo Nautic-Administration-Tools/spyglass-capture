@@ -25,7 +25,7 @@ Read the [user guide](docs/user-guide.md). Spyglass has the same text as a page 
 - **Hide private details for real.** Hide covers them with a solid block that nobody can remove from the picture you share.
 - **Record video.** An area, a window or a whole screen, with the sound of the computer. The graphics card does the work when it can.
 - **Record audio from several sources at once.** For example your microphone and Teams, in one file or in one file for each source.
-- **Turn speech into text, on your own computer.** Transcripts in Dutch, German, French, Spanish, English and Italian, and recordings that get a name from what was said.
+- **Turn speech into text, on your own computer.** Transcripts in Dutch, German, French, Spanish, English and Italian, and recordings that get a name from what was said. It tells speakers apart, and knows a voice again after you gave it a name.
 - **Edit sound.** See the waves, cut pieces out, and save the rest as a new recording.
 - **Read pictures and PDF files.** Text with headings, tables and page numbers as Markdown, JSON or XML, also with a right click in Explorer, or by itself for the folders you choose.
 - **Find it again.** Search the history by title, program, date, text, tag or category. Delete several captures at once, or all that are older than you choose.

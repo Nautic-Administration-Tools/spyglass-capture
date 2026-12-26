@@ -141,6 +141,12 @@ fn wording(pending: &Pending) -> (&'static str, String) {
     let tail = "It stays on this computer, and nothing is sent anywhere.";
     let wants = |want: Want| pending.works.iter().any(|w| w.want.contains(&want));
     if wants(Want::Transcript) {
+        if parts[..] == [Part::Speakers] {
+            let text = format!(
+                "To tell speakers apart, two small models are needed. Download them ({total})? {tail}"
+            );
+            return ("Download and transcribe", text);
+        }
         let model = parts.iter().find(|p| SPEECH.contains(p));
         let name = model.map_or("the speech engine", |p| p.about().name);
         let text = format!("Transcribing needs a speech model. Download {name} ({total})? {tail}");

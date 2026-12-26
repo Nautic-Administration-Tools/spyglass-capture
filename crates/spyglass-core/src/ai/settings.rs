@@ -171,6 +171,10 @@ pub struct AiSettings {
     pub use_graphics_card: bool,
     pub transcribe_audio: bool,
     pub transcribe_video: bool,
+    /// A transcript says who speaks.
+    pub tell_speakers: bool,
+    /// Voices that got a name are known again. Off: none is compared or added.
+    pub remember_voices: bool,
     /// Recordings with a transcript get a name from what was said.
     pub name_recordings: bool,
     /// Transcripts are also saved here. `None`: only in Spyglass.
@@ -205,6 +209,8 @@ impl Default for AiSettings {
             use_graphics_card: true,
             transcribe_audio: false,
             transcribe_video: false,
+            tell_speakers: true,
+            remember_voices: true,
             name_recordings: true,
             transcript_folder: None,
             new_pictures: NewPictures::default(),

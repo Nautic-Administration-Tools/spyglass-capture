@@ -345,6 +345,8 @@ impl SettingsPage {
                     "ai.language",
                     "ai.transcribe_audio",
                     "ai.transcribe_video",
+                    "ai.tell_speakers",
+                    "ai.remember_voices",
                     "ai.name_recordings",
                     "ai.transcript_folder",
                 ],

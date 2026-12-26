@@ -1,5 +1,6 @@
 //! What was read, described or heard in one file. The words of the machine and the corrections of
 //! the user are kept side by side, so neither is ever lost.
+use super::voices::Voice;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -71,7 +72,8 @@ impl Page {
 pub struct Segment {
     pub from_ms: u64,
     pub to_ms: u64,
-    /// The name of the source, when each source was recorded on its own. Empty otherwise.
+    /// The name of who speaks, or of the source when each source was recorded on its own. Empty
+    /// when nobody knows, or when there is only one.
     pub speaker: String,
     pub text: String,
 }
@@ -113,6 +115,12 @@ impl Shown {
         all.join("\n\n")
     }
 
+    /// The lines of the machine and those with corrections.
+    pub fn segments_of(result: &mut Result) -> impl Iterator<Item = &mut Segment> {
+        let both = std::iter::once(&mut result.found).chain(&mut result.corrected);
+        both.flat_map(|shown| &mut shown.segments)
+    }
+
     pub fn tidy_tags(&mut self) {
         let mut tidy: Vec<String> = Vec::new();
         for tag in std::mem::take(&mut self.tags) {
@@ -150,6 +158,9 @@ pub struct Result {
     pub found: Shown,
     /// With the corrections of the user. `None`: nothing was corrected.
     pub corrected: Option<Shown>,
+    /// Who speaks, in the order of starting. Empty: nobody listened for that. Never exported.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<Voice>,
     /// The user said that it is right.
     pub reviewed: bool,
     /// Why somebody should look at it: one sentence each.

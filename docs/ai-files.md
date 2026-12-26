@@ -20,7 +20,7 @@ Spyglass can write what it read, described or heard as Markdown, JSON or XML. Te
 | `tags` | List of words |
 | `fields` | The values that the folder rules asked for, by name. `null` when a value was not found |
 | `pages` | For each page: `number`, `source` (`file`, `quick` or `careful`), `blocks` and `text` with all words |
-| `transcript` | List of `from_ms`, `to_ms`, `speaker` and `text` |
+| `transcript` | List of `from_ms`, `to_ms`, `speaker` and `text`. `speaker` is the name of who speaks, `Speaker 1`, or the source of the sound. It is empty when only one voice was heard |
 
 A block has a `kind`:
 
@@ -31,7 +31,7 @@ A block has a `kind`:
 | `list` | `items` |
 | `table` | `head` (whether the first row is the head), `rows` (every row has the same number of cells) |
 
-Corrections of the user are in the file; what the machine first found stays in Spyglass.
+Corrections of the user are in the file; what the machine first found stays in Spyglass. Voice prints also stay in Spyglass and are in none of these files.
 
 ## Markdown
 

@@ -1,7 +1,9 @@
 //! One job from the file to the result.
+mod hear;
 mod language;
 mod merge;
 mod notes;
+mod speakers;
 
 use crate::{
     ask::{self, Example, Known, Reader},
@@ -10,7 +12,6 @@ use crate::{
     live::{Live, Step, Trouble},
     name, online,
     read::{self, Note},
-    speech,
     vision::Vision,
 };
 use language::language_of;
@@ -18,7 +19,7 @@ use sha2::{Digest, Sha256};
 use spyglass_core::{
     ai::{
         output, rules::Rules, settings::LANGUAGES, store::now_ms, AiSettings, Asked, Job, Machine,
-        Page, PageSource, Part, Queue, Reading, ResultStore, Shown, Speed, TextLevel, Want,
+        Page, PageSource, Part, Queue, Reading, ResultStore, Shown, Speed, TextLevel, Voice, Want,
     },
     history::History,
     inbox::{Inbox, NewEntry},
@@ -158,7 +159,7 @@ impl Room<'_> {
         let mut new = New::default();
         if kind.is_heard() {
             if job.work.want.contains(&Want::Transcript) {
-                self.transcribe(job, engines, live, &mut new)?;
+                self.transcribe(job, earlier.as_ref(), engines, live, &mut new)?;
             }
         } else {
             let scratch = Scratch::new(&self.paths.ai().join("temp").join(&job.id))?;
@@ -190,65 +191,6 @@ impl Room<'_> {
             r.made.time_ms = now_ms();
         })?;
         Ok(result)
-    }
-
-    fn transcribe(
-        &self,
-        job: &Job,
-        engines: &mut Engines,
-        live: &mut Live,
-        new: &mut New,
-    ) -> Step<()> {
-        let ai = self.paths.ai();
-        let model = job.work.speech_model.unwrap_or(self.settings.speech_model);
-        let [engine, silences, weights] = Part::of_speech(model);
-        let language = job
-            .work
-            .language
-            .as_ref()
-            .unwrap_or(&self.settings.language);
-        let mut tracks: Vec<_> = job
-            .work
-            .sources
-            .iter()
-            .filter(|(path, _)| path.is_file())
-            .map(|(path, source)| (path.clone(), source.label().to_owned()))
-            .collect();
-        if tracks.len() < 2 {
-            tracks = vec![(job.work.file.clone(), String::new())];
-        }
-        let ask = speech::Ask {
-            engine: engine.folder(&ai),
-            silences: silences.folder(&ai),
-            model,
-            model_folder: weights.folder(&ai),
-            language: if model.takes_language() {
-                language.clone()
-            } else {
-                String::new()
-            },
-            threads: threads(engines.speed),
-            tracks,
-        };
-        engines.vision = None;
-        let mut child = match engines.speech.take() {
-            Some(child) => child,
-            None => Child::start("speech", Share::from(engines.speed))?,
-        };
-        // It is put back only when all went well: after a problem it starts again.
-        new.shown.segments = speech::hear(&mut child, &ask, live)?;
-        engines.speech = Some(child);
-        new.shown.language = match ask.language.is_empty() {
-            true => language_of(&new.shown.plain()).to_owned(),
-            false => ask.language,
-        };
-        if new.shown.segments.is_empty() {
-            new.checks
-                .push("No speech was found in this recording".into());
-        }
-        new.wants.push(Want::Transcript);
-        new.made.engines.push(weights.about().name.into());
-        Ok(())
     }
 
     fn look(
@@ -578,6 +520,7 @@ struct Look<'a> {
 #[derive(Default)]
 struct New {
     shown: Shown,
+    voices: Vec<Voice>,
     wants: Vec<Want>,
     has_fields: bool,
     checks: Vec<String>,

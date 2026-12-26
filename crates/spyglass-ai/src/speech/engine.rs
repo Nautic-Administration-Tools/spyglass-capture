@@ -1,5 +1,5 @@
 //! sherpa-onnx 2.0.4 through its C interface. The library is loaded when it is needed, from the
-//! folder where Spyglass unpacked it. This is the only file of this crate that calls it.
+//! folder where Spyglass unpacked it. Only this file and its part `speakers` call it.
 use super::Ask;
 use libloading::os::windows::{Library, LOAD_WITH_ALTERED_SEARCH_PATH};
 use spyglass_core::ai::SpeechModel;
@@ -126,6 +126,9 @@ functions!(Detecting {
     pop: "SherpaOnnxVoiceActivityDetectorPop", unsafe extern "C" fn(Handle);
     end_segment: "SherpaOnnxDestroySpeechSegment", unsafe extern "C" fn(*const SpeechSegment);
 });
+
+mod speakers;
+pub use speakers::Speakers;
 
 /// What was heard in one piece: the text, and when there are any, the parts of words with their time
 /// in milliseconds. A part that starts a word starts with a space.

@@ -3,6 +3,7 @@
 mod lines;
 pub(crate) use lines::time;
 mod save;
+mod speakers;
 mod state;
 
 use crate::{
@@ -43,6 +44,12 @@ pub struct Transcript {
     watch: Option<Watch<Seen>>,
     requester: Requester,
     options: bool,
+    /// How many people speak, for the next transcript. `None`: find out.
+    count: Option<u8>,
+    /// Asking how many people speak, because it is not right.
+    counting: bool,
+    /// The speaker who gets a name.
+    naming: Option<speakers::Naming>,
     correcting: bool,
     /// Texts that are being typed, by the number of the line, after what they were.
     drafts: BTreeMap<usize, (String, String)>,
@@ -69,6 +76,9 @@ impl Transcript {
             watch: None,
             requester: Requester::default(),
             options: false,
+            count: None,
+            counting: false,
+            naming: None,
             correcting: false,
             drafts: BTreeMap::new(),
             writing: Vec::new(),
@@ -232,6 +242,7 @@ impl Transcript {
             want: vec![Want::Transcript],
             speech_model: Some(settings.speech_model),
             language: Some(settings.language).filter(|l| takes && !l.is_empty()),
+            speakers: self.count.filter(|_| settings.tell_speakers),
             // Once: a second transcript does not change a name that somebody knows by now.
             rename: !was_done,
             sources: sources_beside(&self.file),
@@ -273,7 +284,7 @@ impl Transcript {
         }
     }
 
-    fn choices(&self, ui: &mut Ui, services: &Arc<Services>) {
+    fn choices(&mut self, ui: &mut Ui, services: &Arc<Services>) {
         let settings = services.settings.get().ai;
         let mut model = settings.speech_model;
         let models: Vec<_> = SpeechModel::ALL
@@ -286,6 +297,9 @@ impl Transcript {
                 ai::change_settings(services, |s| s.speech_model = model);
             }
         });
+        if settings.tell_speakers {
+            self.how_many(ui);
+        }
         if !model.takes_language() {
             muted(ui, "This model finds the language itself.");
             return;

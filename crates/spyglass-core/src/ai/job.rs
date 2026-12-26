@@ -36,6 +36,8 @@ pub struct Work {
     /// `None`: as in the settings.
     pub speech_model: Option<SpeechModel>,
     pub language: Option<String>,
+    /// How many people speak. `None`: Spyglass finds out.
+    pub speakers: Option<u8>,
     pub text_level: Option<TextLevel>,
     /// Reads and describes with the online service. `None`: as in the settings.
     pub online: Option<bool>,

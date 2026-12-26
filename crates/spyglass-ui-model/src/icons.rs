@@ -70,6 +70,8 @@ pub enum Icon {
     OpenSettings,
     /// A question mark in a ring.
     Help,
+    /// Head and shoulders, for somebody who speaks.
+    Person,
     Quit,
     Close,
     Check,
@@ -118,6 +120,7 @@ pub fn colour(icon: Icon, p: &Palette) -> Rgb {
         Icon::Quit | Icon::Delete | Icon::CaptureDelayed => p.bad,
         Icon::Warning | Icon::Star => p.warn,
         Icon::ShowPanel | Icon::OpenHistory | Icon::OpenSettings => p.muted,
+        Icon::Person => p.accent,
         Icon::Help => pick([32, 96, 190], [124, 182, 255]),
         Icon::Close | Icon::Working | Icon::Keyboard | Icon::TryAgain => p.muted,
     }
@@ -364,6 +367,21 @@ pub fn shapes(icon: Icon) -> Vec<Shape> {
                 pen.line(&[(1.5, y), (14.5, y)], 1.4);
                 pen.dot(x, y, 2.0);
             }
+        }
+        Icon::Person => {
+            pen.ring(8.0, 5.0, 2.9, 1.5);
+            pen.line(
+                &[
+                    (2.4, 14.2),
+                    (3.0, 11.9),
+                    (4.8, 10.4),
+                    (8.0, 9.9),
+                    (11.2, 10.4),
+                    (13.0, 11.9),
+                    (13.6, 14.2),
+                ],
+                1.5,
+            );
         }
         Icon::Help => {
             pen.ring(8.0, 8.0, 6.4, 1.5);

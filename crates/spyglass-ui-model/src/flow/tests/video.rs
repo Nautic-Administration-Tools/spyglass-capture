@@ -148,7 +148,7 @@ fn every_capture_key_stops_and_the_video_comes_to_the_panel() {
         .iter()
         .map(|c| c.label)
         .collect();
-    assert_eq!(actions, ["Play", "Show in folder", "Copy"]);
+    assert_eq!(actions, ["Edit", "Play", "Show in folder", "Copy"]);
     let _ = PanelAction::Close;
 
     let file = std::path::PathBuf::from("a.mp4");

@@ -4,9 +4,10 @@ Spyglass Capture is in alpha. Every release can contain changes that break somet
 
 ## Next release
 
+- **Who speaks:** a transcript says **Speaker 1**, **Speaker 2** and so on. Give a speaker a name, and Spyglass knows the voice in the next recording. Voices stay on your computer, and you can forget them in the settings. This needs a download of 33 MB, once.
 - **A notice that a file is done** closes by itself after 30 seconds. A failure stays until you close it.
 - **Show in editor** is the main way to open a recording, video or document, from the panel, the notices and the history.
-- **Help:** a manual with a search, from the tray menu, the capture bar and the editor.
+- **Help:** a manual with pictures and a search, from the tray menu, the capture bar and the editor.
 - **Delete several captures** at once in the history, or everything older than a number of months (18 to start with). Favourites stay when you delete by age.
 - **Deleting takes the text and tags with it.** What was read from a capture no longer stays on the disk.
 - **A tidy history:** every two weeks Spyglass removes, in the background at low priority, the captures whose files you deleted or moved in Explorer. Favourites stay.

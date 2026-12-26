@@ -9,6 +9,7 @@ pub mod result;
 pub mod rules;
 pub mod settings;
 pub mod store;
+pub mod voices;
 
 pub use job::{Asked, Job, Need, Progress, State, Status, Want, Work};
 pub use output::{Format, Subtitles};
@@ -16,6 +17,7 @@ pub use parts::Part;
 pub use result::{Block, Machine, Page, PageSource, Result as Reading, Segment, Shown};
 pub use settings::{AgentRights, AiSettings, Online, OnlineService, SpeechModel, Speed, TextLevel};
 pub use store::{Queue, ResultStore};
+pub use voices::{NamedBy, People, Voice, VoiceStore};
 
 /// The program that does the work, beside the others.
 pub const PROGRAM: &str = "spyglass-ai";
