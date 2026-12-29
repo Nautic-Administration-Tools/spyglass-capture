@@ -29,10 +29,20 @@ pub fn run(arguments: &[OsString]) -> Result<()> {
 }
 
 fn setup(target: &str) -> Result<String> {
-    let program = std::env::current_exe().context("The path of Spyglass is not known")?;
+    let mut program = std::env::current_exe().context("The path of Spyglass is not known")?;
+    let store = spyglass_core::paths::from_store();
+    if store {
+        program = spyglass_core::paths::store_alias("spyglass-ai.exe")
+            .context("The path of Spyglass is not known")?;
+    }
     match target {
         "claude-code" => command_line("claude", "Claude Code", &["--scope", "user"], &program),
         "codex" => command_line("codex", "Codex", &[], &program),
+        // Windows would keep the changed file to Spyglass, and Claude would not see it.
+        "claude-desktop" if store => bail!(
+            "Spyglass from the Microsoft Store may not change the settings of the Claude app. \
+             Choose Copy the configuration, and paste it there"
+        ),
         "claude-desktop" => desktop(&program),
         "print" => Ok(serde_json::to_string_pretty(
             &json!({ "mcpServers": { NAME: server(&program) } }),

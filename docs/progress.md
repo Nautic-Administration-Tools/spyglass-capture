@@ -2,6 +2,14 @@
 
 ## Resume here
 
+**Version 0.6.0-beta, built on 29 December 2026, not released on GitHub.** The owner decided: Spyglass is now in beta, and free while it is in beta. The version shows in every window title, the window of Spyglass, the editor, the settings and the help. The user guide was compared with the commands, settings, tools and effects in the code, and what was missing was added.
+
+**The Microsoft Store.** The name "Spyglass Capture" is reserved (ID `9PJJ0XS1B1SF`, publisher "mimo code"). [store.md](store.md) has the steps and all texts, `scripts/store.ps1` makes the package and `scripts/store-pictures.py` the pictures. The draft in Partner Center is for a private audience and waits for **Publish now**.
+
+**The package was never installed or started.** The owner chose to test it as the version from the Store. Look at these first, because Windows treats a package differently: the data folder in `Packages\...\LocalState`, starting with Windows without a window, help in the browser, a video without a yellow border, the microphone and webcam, `spyglass-ai.exe` for assistants, downloading and running the models, and Print Screen when Snipping Tool has the key.
+
+All tests pass except `the_dialog_gives_the_path_or_nothing`, see below. `saving_waits_for_the_turn_of_another_program_but_not_long` failed once while four test programs ran side by side and passed 6 times alone.
+
 **Version 0.5.0-alpha was released on 26 December 2026**, unsigned, with everything that was built after 0.4.1.
 
 **Keeping only the transcript, built on 26 December 2026, not tried live.** The plan is in [transcripts-only-plan.md](transcripts-only-plan.md). **Delete audio file** is in the editor, the history and the menu of a tile; **Clean up...** does it for all recordings that have a transcript; the filters are **Audio** (both) and **Transcripts** (only those left). Tested offscreen: the question, the recycle bin that fails or is not there, the separate files, marked recordings, a file that comes back, a new history, and the tidy run. The pictures of the windows were inspected.
@@ -83,6 +91,7 @@ Version 0.4.1-alpha is released and waits for its first live run. The release wo
 
 | Date | Decision |
 |---|---|
+| 2026-12-29 | Beta, and free while it is in beta. In the Microsoft Store, first for a private audience, and later also through Intune. |
 | 2026-12-26 | Transcripts, text and descriptions are made on this computer. Online reading with an own ChatGPT or Claude plan is a choice. Assistants can control Spyglass. Memory is freed when the work is done. |
 | 2026-12-24 | Windows first, Linux and macOS later. Plugins are required. |
 | 2026-12-24 | Licence: GPL-3.0. |

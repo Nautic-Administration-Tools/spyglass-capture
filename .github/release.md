@@ -1,5 +1,5 @@
 > [!WARNING]
-> **This is alpha software.** Things can break or change between releases. Keep your current capture program until you trust this one, and make a short test before you record something important.
+> **This is beta software.** Things can break or change between releases. Keep your current capture program until you trust this one, and make a short test before you record something important.
 
 **Install:** download `Spyglass-Capture-Setup.exe` and run it. It installs for your account only and needs no administrator rights. It asks whether Spyglass should start when Windows starts. You find the app in the Start menu under **Nautic Administration Tools**.
 

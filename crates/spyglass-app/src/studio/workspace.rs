@@ -6,7 +6,10 @@ mod side;
 mod tests;
 mod views;
 
-use super::home_page::{answer, LEAVE};
+use super::{
+    home_page::{answer, LEAVE},
+    windows::window_title,
+};
 use crate::{
     edit::EditPage,
     history::{self, HistoryPage, Picked},
@@ -528,7 +531,7 @@ impl Workspace {
         services.set_editing(self.number, &files);
         let title = self.title();
         if title != self.titled {
-            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            ctx.send_viewport_cmd(ViewportCommand::Title(window_title(&title)));
             self.titled = title;
         }
     }

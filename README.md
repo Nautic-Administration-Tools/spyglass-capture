@@ -10,7 +10,7 @@
 </p>
 
 > [!WARNING]
-> **This is alpha software.** Things can break or change between releases, and it has hardly been used on real computers yet. Keep your current capture program until you trust this one. Make a short test before you record something important.
+> **This is beta software, and free while it is in beta.** Things can break or change between releases, and it has hardly been used on real computers yet. Keep your current capture program until you trust this one. Make a short test before you record something important.
 
 ![Choosing an area of the screen](screenshots/capture.png)
 
@@ -60,7 +60,7 @@ Get-FileHash .\Spyglass-Capture-Setup.exe
 
 The [user guide](docs/user-guide.md) explains the keys, the editor and recording.
 
-## What to expect from the alpha
+## What to expect from the beta
 
 Automated tests cover the parts, with generated pictures and sound. Not tried yet:
 
@@ -91,7 +91,7 @@ Spyglass is written in Rust. Everything that uses Windows itself is in one part,
 
 ## Support
 
-Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
+Spyglass is free while it is in beta. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
 
 ## Contributing and license
 

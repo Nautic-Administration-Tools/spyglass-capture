@@ -13,4 +13,7 @@ $body = [regex]::Replace($body, 'src="\.\./([^"]+\.png)"', {
         'src="data:image/png;base64,' + [Convert]::ToBase64String($bytes) + '"'
     })
 $page = Get-Content (Join-Path $PSScriptRoot 'help.html') -Raw
-[IO.File]::WriteAllText($Output, $page.Replace('<!--GUIDE-->', $body))
+# "0.6.0-beta" is shown as "Beta 0.6.0", as in the program.
+$number, $stage = [regex]::Match((Get-Content (Join-Path $root 'Cargo.toml') -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value -split '-'
+$label = if ($stage) { "$($stage.Substring(0, 1).ToUpper() + $stage.Substring(1)) $number" } else { $number }
+[IO.File]::WriteAllText($Output, $page.Replace('<!--VERSION-->', $label).Replace('<!--GUIDE-->', $body))

@@ -37,7 +37,7 @@ See [docs/progress.md](docs/progress.md) for what exists and what was verified. 
 
 ## Delivery
 
-Every change that users notice gets a line in [CHANGELOG.md](CHANGELOG.md), under "Next release" until the version is set. The About page shows that file. The release workflow puts the section of the version on the GitHub release page, so name it `## <version> alpha` before tagging, and bring [README.md](README.md) up to date. With each release, draft a short post about it for https://ko-fi.com/mimocode and give it to the owner: Ko-fi has no way for programs to post.
+Every change that users notice gets a line in [CHANGELOG.md](CHANGELOG.md), under "Next release" until the version is set. The About page shows that file. The release workflow puts the section of the version on the GitHub release page, so name it `## <version> beta` before tagging, and bring [README.md](README.md) up to date. With each release, draft a short post about it for https://ko-fi.com/mimocode and give it to the owner: Ko-fi has no way for programs to post.
 
 Finished work always ends with a build: run `pwsh scripts/package.ps1` after the checks pass, and give the owner the path of the new `spyglass.exe`.
 

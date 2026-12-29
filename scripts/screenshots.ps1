@@ -16,7 +16,7 @@ try {
         if ($LASTEXITCODE) { throw 'The build failed' }
         $env:SPYGLASS_SHOTS = $shots
         $env:SPYGLASS_DATA_DIR = Join-Path $shots 'data'
-        cargo test -p spyglass-app --lib -- picture speakers known_voices ai::
+        cargo test -p spyglass-app --lib -- picture speakers known_voices text_and_ai tests::left ai::
         if ($LASTEXITCODE) { throw 'The tests that draw failed' }
         $programs = @{ 'spyglass-studio' = 'home'; 'spyglass' = 'overlay', 'panel', 'video' }
         foreach ($program in $programs.Keys) {

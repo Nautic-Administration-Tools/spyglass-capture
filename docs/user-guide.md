@@ -1,8 +1,14 @@
 # Spyglass Capture: user guide
 
-**Test version.** Keep your current capture program installed. Close it while you test, because two programs cannot use the same key.
+**This guide is for version Beta 0.6.0.** You see your own version in the title of every window, in the window of Spyglass, in the editor and at the bottom of the settings.
+
+**Spyglass is in beta, and free while it is in beta.** Things can still change or go wrong. Keep your current capture program installed until you trust this one. Close it while you try Spyglass, because two programs cannot use the same key.
 
 ## Start
+
+**From the Microsoft Store:** choose **Install**, and start **Spyglass Capture** from the Start menu. Windows keeps it up to date. See [The version from the Microsoft Store](#the-version-from-the-microsoft-store) for what differs.
+
+**With the installer from GitHub:**
 
 1. Run `Spyglass-Capture-Setup.exe`. It installs for your account only. Windows may warn about an unknown publisher, because this version is not signed.
 2. Choose whether Spyglass should start when Windows starts.
@@ -37,13 +43,28 @@ Press the key, drag, and let go. The picture is copied and saved, so you can pas
 
 ![Dragging an area of the screen, with the size and a magnifier at the pointer](../screenshots/help/capture.png)
 
-The bar at the top of the screen also has All screens, Delay and Copy text. The tray icon offers the same.
+The bar at the top of the screen also has the other ways to capture, **Video** and **Help**. The tray icon offers the same. While the screen is frozen, one letter is enough:
 
-A small panel then offers Copy, Edit, Save as, Share and Pin. Pin keeps the picture on top of your other windows. The panel goes away by itself, and your capture stays in the history.
+| Key | Does |
+|---|---|
+| W | A window |
+| F | The full screen |
+| A | All screens in one picture |
+| L | The same area as last time |
+| D | A capture after a delay, so that you can open a menu first |
+| T | Copies the text in the area |
+| V | Records a video |
+| Arrow keys, Enter | Choose an area without a mouse. With Shift: faster. With Ctrl: change its size |
+
+**Copy text from screen** reads the words in the area that you drag and puts them on the clipboard, also from a picture or a video. Windows does the reading, in the languages that are installed in Windows.
+
+A small panel then offers Copy, Edit, Save as, Share and Pin. The panel goes away by itself, and your capture stays in the history. **Show the last capture** brings it back.
+
+**Pin** keeps the picture on top of your other windows. Drag it where you like. A double click, a right click or Esc closes it.
 
 ![The panel after a capture, with Copy, Edit, Save as, Share and Pin](../screenshots/help/panel.png)
 
-Captures are saved in `Pictures\Spyglass`.
+Captures are saved in `Pictures\Spyglass`, with a folder for each month. You can change the folder, the names and the type of the pictures, see [Settings](#settings).
 
 ### Change a key
 
@@ -259,13 +280,26 @@ Your edits are saved before another capture takes the place of this one.
 
 Choose a tool and draw. Your changes are saved by themselves, and you can still change them later.
 
-**Hide** covers private details with a solid block. Nobody can remove that block from a picture that you copy, save or share. Blur and pixelate are not safe for secrets.
+| Tool | Does |
+|---|---|
+| Select | Chooses a shape to move or change it |
+| Arrow, Box, Pen | Point at something, draw a box around it, or draw freely |
+| Line, Ellipse | Under **More** |
+| Text | Click and type |
+| Step | Places the numbers 1, 2, 3 |
+| Highlight | Marks words |
+| Hide | Covers what others must not see |
+| Crop | Leaves out the edges. **Show everything** takes it back |
+
+With a shape chosen, the bar at the right has **To front**, **To back**, **Duplicate** and **Delete**. Zoom with the buttons under the picture, Ctrl and the mouse wheel, Ctrl + 0 (fit) or Ctrl + 1 (actual size).
+
+**Hide** covers private details with a solid block. Nobody can remove that block from a picture that you copy, save or share. The covers **Pixelate** and **Blur** only look hidden and can sometimes be read back, so they are not safe for secrets.
 
 **Your original file in `Pictures\Spyglass` does not change. It still shows what you hid.** So do not send that file. Use Copy, Save as or Share.
 
 **Overwrite** puts the finished picture in the place of the original, and what you hid is gone from that file. You can no longer move or remove the shapes in it. The version before goes to the recycle bin, where it still shows what you hid. Restore it to get the picture and its shapes back. For a picture that you opened from another folder, Overwrite changes the copy in Spyglass. Use Save as to replace your own file.
 
-An effect makes a new capture. The one you started with stays as it was.
+**Effects** has **Border**, **Shadow**, **Rounded corners**, **Resize**, **Watermark text** and **Greyscale**. Plugins can add more. An effect makes a new capture. The one you started with stays as it was.
 
 ## Find a capture again
 
@@ -298,6 +332,29 @@ For an email or a chat, choose **Copy** and paste the picture there.
 
 To add a ShareX `.sxcu` file or a Spyglass plugin, open **Settings**, then **Plugins**, and choose **Add from file**. Spyglass shows where it sends your pictures before you add it.
 
+## Settings
+
+Open **Settings** from the tray menu, the window of Spyglass or the editor. Every change is saved at once. The search at the top finds a setting by an everyday word, such as "dark" or "folder". Turn on **Advanced** to see everything. **Text and AI** and **Plugins** have a page of their own.
+
+| Setting | What you choose |
+|---|---|
+| Start Spyglass when I sign in | It then waits in the tray |
+| Theme | Light, dark, or the same as Windows |
+| Copy each capture to the clipboard | On, so that you can paste at once |
+| Show a small panel after each capture | On, with Copy, Edit, Save as, Share and Pin |
+| Include the mouse pointer | Whether the pointer is in pictures |
+| Keys | The keys for each way to capture and record |
+| Save captures in | The folder for captures |
+| Picture type | PNG, JPEG or WebP |
+| Share to | The destination that is offered first |
+
+With **Advanced** on, you also choose:
+
+- the seconds before a delayed capture, and how long the panel stays
+- the sound, webcam, quality, pictures a second, size, pointer and countdown of videos
+- the sources of audio recordings, and a file for each source
+- the file name, the subfolder and the JPEG quality. Parts with a % sign are filled in, such as `%y` for the year and `%pn` for the program. The parts are listed under the field, with an example.
+
 ## Use the keyboard
 
 Every window works without a mouse. **Tab** goes to the next control, and **Enter** or **Space** uses it. **Ctrl + W** closes a window. **Esc** cancels what you are doing, but never closes a window with your work.
@@ -327,9 +384,26 @@ Right-click the tray icon and choose **Open log folder**. Send the files with yo
 
 **Coffee** in the editor opens a page about Spyglass, with what is new in your version.
 
-Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
+Spyglass is free while it is in beta. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
 
-## Known limits of this test version
+## The version from the Microsoft Store
+
+It is the same program. Windows keeps programs from the Store more apart from the rest, so a few things differ:
+
+- **Updates** come through the Store.
+- **The menu in Explorer** is not there. Open a file in Spyglass instead, or use folder rules.
+- **Print Screen:** when Snipping Tool has the key, Spyglass opens the right page of the Windows settings and you switch it off there.
+- **Start with Windows:** when you switched it off in Task Manager or in the Windows settings under **Apps**, **Startup**, turn it on there again.
+- **The Claude app:** choose **Copy the configuration** and paste it into the settings of Claude.
+- **Your settings and history** are in the data folder of the app. They start empty, also when you used the version from GitHub before. **An uninstall deletes them, together with the downloaded models.** Your captures in `Pictures\Spyglass` stay.
+
+Do not run both versions at the same time. They would want the same keys.
+
+## Wrong or harmful AI results
+
+Descriptions, tags, names and careful reading are made by AI and can be wrong. Choose **Looks right** only after you checked them. To report an offensive or harmful result to the makers, choose **Report an AI result** at the bottom of **Settings**, **Text and AI**. Reports are public, so leave out private details.
+
+## Known limits of this beta
 
 - No scrolling capture, presets, GIF or trimming of videos yet.
 - Reading with ChatGPT or with a key of the Claude API was not tried with a real account.
@@ -342,7 +416,9 @@ Spyglass is free. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and
 
 ## Remove
 
-**Installed:** choose **Uninstall** in the Windows settings, under **Apps**, **Installed apps**. Your settings and history stay in `%LOCALAPPDATA%\Spyglass Capture`. Delete that folder yourself if you do not need them.
+**From the Microsoft Store:** right-click **Spyglass Capture** in the Start menu and choose **Uninstall**. This deletes its settings, history and models. Your captures stay.
+
+**Installed with the installer:** choose **Uninstall** in the Windows settings, under **Apps**, **Installed apps**. Your settings and history stay in `%LOCALAPPDATA%\Spyglass Capture`. Delete that folder yourself if you do not need them.
 
 **Portable copy:**
 

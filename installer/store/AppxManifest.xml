@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The package for the Microsoft Store. scripts\store.ps1 fills in VERSION. The name and the publisher come
+     from Partner Center, Product identity. The Store signs the package. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap11="http://schemas.microsoft.com/appx/manifest/uap/windows10/11"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 uap11 desktop desktop4 rescap">
+  <Identity Name="mimocode.SpyglassCapture" Publisher="CN=B3346CDD-533A-45AE-A5CE-FE6CFF5F9526" Version="VERSION" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Spyglass Capture</DisplayName>
+    <PublisherDisplayName>mimo code</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+  <Applications>
+    <!-- Several at once is a condition of the console name below. spyglass.exe itself keeps to one. -->
+    <Application Id="Spyglass" Executable="spyglass.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="Spyglass Capture" Description="Screenshots, video and audio recording, with an easy editor."
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Off until the user turns on "Start with Windows". See crates\spyglass-platform\src\startup.rs. -->
+        <desktop:Extension Category="windows.startupTask" Executable="spyglass.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SpyglassStart" Enabled="false" DisplayName="Spyglass Capture" />
+        </desktop:Extension>
+        <!-- For AI assistants, which may not start a program in the folder of the package. -->
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="spyglass-ai.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="spyglass-ai.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- No yellow border around what is recorded. Spyglass draws its own red frame. -->
+    <uap11:Capability Name="graphicsCaptureWithoutBorder" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="webcam" />
+  </Capabilities>
+</Package>

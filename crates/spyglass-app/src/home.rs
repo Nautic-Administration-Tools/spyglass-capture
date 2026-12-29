@@ -9,7 +9,7 @@ use eframe::egui::{
     self, vec2, Align, CentralPanel, Layout, Panel, RichText, ScrollArea, Sense, TextEdit, Ui,
     UiBuilder, Vec2,
 };
-use spyglass_core::{audio::AudioNow, recording::length_text};
+use spyglass_core::{audio::AudioNow, recording::length_text, release};
 use spyglass_ui_model::{
     commands::{self, key_text, Command, CommandId, Group},
     hotkeys::{self, Binding, KeyFix},
@@ -121,7 +121,11 @@ impl Home {
                 if self.first.is_none() {
                     ui.label(RichText::new(intro(resident)).color(color(p.muted)));
                 }
-                ui.horizontal(|ui| help_and_coffee(ui, action));
+                ui.horizontal(|ui| {
+                    help_and_coffee(ui, action);
+                    let right = Layout::right_to_left(Align::Center);
+                    ui.with_layout(right, |ui| muted(ui, release::label()));
+                });
             });
         });
         ui.add_space(6.0);

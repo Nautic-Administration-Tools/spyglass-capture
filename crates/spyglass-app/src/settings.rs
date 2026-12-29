@@ -24,6 +24,7 @@ use eframe::egui::{
 };
 use spyglass_core::{
     registry::Problem,
+    release,
     settings::{catalogue, search, Page as Section, SettingInfo, Settings, SettingsError, Theme},
 };
 use spyglass_ui_model::{
@@ -39,6 +40,8 @@ const PAUSE: f64 = 0.3;
 /// These are in the settings file, but no program acts on them yet. A control that does nothing
 /// would be a lie, so they are left out.
 const NOT_YET: &[&str] = &["advanced.programs", "advanced.searchable_text"];
+
+const REPORT: &str = "https://github.com/Nautic-Administration-Tools/spyglass-capture/issues/new";
 
 /// Words that lead to the plugins.
 const PLUGIN_WORDS: &str = "plugins addons add-ons extensions effects filters destinations \
@@ -110,6 +113,7 @@ pub fn follow_theme(ctx: &Context, theme: Theme) {
 
 fn is_offered(item: &SettingInfo) -> bool {
     !NOT_YET.contains(&item.id)
+        && (item.id != "ai.explorer_menu" || spyglass_platform::explorer_menu::is_possible())
 }
 
 impl SettingsPage {
@@ -325,7 +329,10 @@ impl SettingsPage {
             muted(ui, "Turn on Advanced at the top to see more settings.");
         }
         ui.add_space(8.0);
-        muted(ui, "Spyglass is free. A tip pays for time and costs.");
+        muted(
+            ui,
+            "Spyglass is free while it is in beta. A tip pays for time and costs.",
+        );
         let tip = Action::new(Icon::Share, "Leave a tip on Ko-fi");
         if tip.show(ui).clicked() {
             // The file manager hands a web address to the browser.
@@ -407,7 +414,7 @@ impl SettingsPage {
                     ui.add_space(8.0);
                 }
                 for (i, id) in ids.iter().enumerate() {
-                    if let Some(item) = catalogue().iter().find(|item| item.id == *id) {
+                    if let Some(item) = catalogue().iter().find(|i| i.id == *id && is_offered(i)) {
                         if i > 0 {
                             ui.add_space(6.0);
                         }
@@ -416,6 +423,18 @@ impl SettingsPage {
                 }
             });
             ui.add_space(8.0);
+        }
+        muted(
+            ui,
+            "AI makes the descriptions, tags and names, and it can be wrong. Was a result \
+             offensive or harmful? Tell the makers. A report is public, so leave out private \
+             details.",
+        );
+        let report = Action::new(Icon::Warning, "Report an AI result");
+        if report.show(ui).clicked() {
+            if let Err(error) = services.desktop.open_file(REPORT.as_ref()) {
+                self.notice.set(error.to_string());
+            }
         }
     }
 
@@ -496,10 +515,14 @@ impl Page for SettingsPage {
         Panel::bottom("settings state")
             .frame(frame(p.base))
             .show(ui, |ui| {
-                let text = muted(ui, &state);
-                if spoken {
-                    controls::announce(&text);
-                }
+                ui.horizontal(|ui| {
+                    let text = muted(ui, &state);
+                    if spoken {
+                        controls::announce(&text);
+                    }
+                    let right = Layout::right_to_left(Align::Center);
+                    ui.with_layout(right, |ui| muted(ui, release::label()));
+                });
             });
         CentralPanel::default()
             .frame(frame(p.window))

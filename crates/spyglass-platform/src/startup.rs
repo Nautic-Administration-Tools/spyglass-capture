@@ -17,9 +17,94 @@ pub trait SignInStart: Send + Sync {
 /// `None` where this is not available yet.
 pub fn sign_in_start() -> Option<Box<dyn SignInStart>> {
     #[cfg(windows)]
-    return Some(Box::new(windows_run::Run::of_the_user()));
+    return Some(match spyglass_core::paths::from_store() {
+        true => Box::new(store::Task),
+        false => Box::new(windows_run::Run::of_the_user()),
+    });
     #[cfg(not(windows))]
     None
+}
+
+/// Windows started this program at sign-in. Only for the package of the Store, whose entry cannot
+/// hold a command line.
+pub fn started_at_sign_in() -> bool {
+    #[cfg(windows)]
+    return spyglass_core::paths::from_store() && store::started_at_sign_in();
+    #[cfg(not(windows))]
+    false
+}
+
+/// The task in the manifest of the package, see `installer/store/AppxManifest.xml`.
+#[cfg(windows)]
+mod store {
+    use super::SignInStart;
+    use anyhow::{ensure, Context, Result};
+    use windows::core::h;
+    use windows::ApplicationModel::{
+        Activation::ActivationKind, AppInstance, StartupTask, StartupTaskState,
+    };
+
+    pub(super) struct Task;
+
+    fn task() -> Result<StartupTask> {
+        StartupTask::GetAsync(h!("SpyglassStart"))
+            .and_then(|work| work.join())
+            .context("Windows did not give the start-up setting")
+    }
+
+    fn state() -> Result<StartupTaskState> {
+        Ok(task()?.State()?)
+    }
+
+    /// Windows does not ask the user again for a desktop program.
+    fn turn_on() -> Result<StartupTaskState> {
+        task()?
+            .RequestEnableAsync()
+            .and_then(|work| work.join())
+            .context("Windows did not change the start-up setting")
+    }
+
+    fn is_off_by_user(state: StartupTaskState) -> bool {
+        state == StartupTaskState::DisabledByUser || state == StartupTaskState::DisabledByPolicy
+    }
+
+    impl SignInStart for Task {
+        /// The manifest holds the program, so the entry is always for this one.
+        fn entry(&self) -> Result<Option<String>> {
+            if state()? == StartupTaskState::Disabled {
+                return Ok(None);
+            }
+            let program = std::env::current_exe()?;
+            Ok(Some(format!("\"{}\" --background", program.display())))
+        }
+
+        fn set_entry(&self, _command: &str) -> Result<()> {
+            turn_on().map(|_| ())
+        }
+
+        fn remove_entry(&self) -> Result<()> {
+            task()?.Disable()?;
+            Ok(())
+        }
+
+        fn disabled_by_user(&self) -> Result<bool> {
+            Ok(is_off_by_user(state()?))
+        }
+
+        /// Only the user can take back an "off" in Task Manager.
+        fn enable(&self) -> Result<()> {
+            ensure!(
+                !is_off_by_user(turn_on()?),
+                "It is switched off in the Windows settings, under Apps, Startup"
+            );
+            Ok(())
+        }
+    }
+
+    pub(super) fn started_at_sign_in() -> bool {
+        let how = AppInstance::GetActivatedEventArgs().and_then(|how| how.Kind());
+        how.is_ok_and(|kind| kind == ActivationKind::StartupTask)
+    }
 }
 
 #[cfg(windows)]

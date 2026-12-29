@@ -21,6 +21,14 @@ pub fn print_screen_opens_snipping_tool() -> Result<bool> {
 /// Changes the user's Windows setting, so call it only after the user agreed. Windows may apply it
 /// at the next sign-in.
 pub fn set_print_screen_opens_snipping_tool(on: bool) -> Result<()> {
+    // Windows would keep the change of a program from the Store to that program.
+    if spyglass_core::paths::from_store() {
+        super::open_folder("ms-settings:easeofaccess-keyboard".as_ref())?;
+        anyhow::bail!(
+            "Switch off \"Use the Print screen key to open screen capture\" in the window that \
+             opened, and then choose Try again here"
+        );
+    }
     write_flag(HKEY_CURRENT_USER, on)
         .context("Could not change the Print Screen setting of Windows")
 }

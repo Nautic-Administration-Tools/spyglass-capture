@@ -34,7 +34,7 @@ use crate::windows as system;
 pub use access::{Access, CaptureStop};
 pub use names::{Names, NAMES};
 pub use recycle::RecycleError;
-pub use startup::{sign_in_start, SignInStart};
+pub use startup::{sign_in_start, started_at_sign_in, SignInStart};
 /// `move_to_recycle_bin` never deletes a file for good. It may take a while, so call it on a job.
 pub use system::{
     allow_foreground, ask_save_path, capabilities, clipboard, enable_high_dpi,

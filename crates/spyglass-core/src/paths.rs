@@ -1,13 +1,51 @@
 //! Where Spyglass keeps its data and where captures go.
 use anyhow::{Context, Result};
-use directories::{ProjectDirs, UserDirs};
-use std::path::{Path, PathBuf};
+use directories::{BaseDirs, ProjectDirs, UserDirs};
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 pub const DATA_DIR_VARIABLE: &str = "SPYGLASS_DATA_DIR";
 /// Moves the captures, whatever the settings say. For automated runs, beside `DATA_DIR_VARIABLE`.
 pub const CAPTURE_DIR_VARIABLE: &str = "SPYGLASS_CAPTURE_DIR";
 pub const PORTABLE_FOLDER: &str = "spyglass-data";
 pub const PORTABLE_MARKER: &str = "portable.txt";
+/// Only in the package for the Microsoft Store. Holds the family name of the package.
+pub const STORE_MARKER: &str = "store.txt";
+
+/// Whether this program came from the Microsoft Store. Windows then keeps its writes to the
+/// registry and to most of `AppData` to itself, so other programs do not see them.
+pub fn from_store() -> bool {
+    static STORE: LazyLock<bool> = LazyLock::new(|| {
+        let folder = program_folder();
+        folder.is_some_and(|f| f.join(STORE_MARKER).is_file())
+    });
+    *STORE
+}
+
+/// What other programs call to start a program of the package. The folder of the package itself is
+/// closed to them, and its name changes with every version.
+pub fn store_alias(program: &str) -> Option<PathBuf> {
+    let local = BaseDirs::new()?.data_local_dir().to_path_buf();
+    Some(local.join("Microsoft").join("WindowsApps").join(program))
+}
+
+fn program_folder() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    program.parent().map(Path::to_path_buf)
+}
+
+/// The data folder of the package, which other programs can open. `None` outside the Store.
+fn store_data(program_folder: &Path, local: &Path) -> Option<PathBuf> {
+    let family = std::fs::read_to_string(program_folder.join(STORE_MARKER)).ok()?;
+    let family = family.trim();
+    let is_name = !family.is_empty()
+        && family
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    is_name.then(|| local.join("Packages").join(family).join("LocalState"))
+}
 
 /// The places to choose from. `Places::of_this_computer` reads the real ones; tests supply their own.
 #[derive(Clone, Debug, Default)]
@@ -29,14 +67,19 @@ impl Places {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
         };
+        let program_folder = program_folder();
+        let store = program_folder.as_deref().and_then(|program| {
+            let base = BaseDirs::new()?;
+            store_data(program, base.data_local_dir())
+        });
         Self {
             forced_data: folder(DATA_DIR_VARIABLE),
             forced_captures: folder(CAPTURE_DIR_VARIABLE),
-            program_folder: std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(Path::to_path_buf)),
-            local_data: ProjectDirs::from("", "", "Spyglass Capture")
-                .map(|d| d.data_local_dir().to_path_buf()),
+            program_folder,
+            local_data: store.or_else(|| {
+                ProjectDirs::from("", "", "Spyglass Capture")
+                    .map(|d| d.data_local_dir().to_path_buf())
+            }),
             // Linux may have no Pictures folder configured.
             pictures: user.map(|u| {
                 u.picture_dir()
@@ -150,8 +193,19 @@ impl Paths {
 
 /// The manual: the page with a search beside this program, or else the user guide on the internet.
 pub fn help() -> PathBuf {
-    let beside = std::env::current_exe().map(|p| p.with_file_name("help.html"));
-    beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
+    let beside = program_folder().map(|p| p.join("help.html"));
+    let page = beside.filter(|p| p.is_file()).and_then(|page| {
+        if !from_store() {
+            return Some(page);
+        }
+        // The browser may not read the folder of the package.
+        let data = Paths::find().ok()?.data().to_path_buf();
+        std::fs::create_dir_all(&data).ok()?;
+        let copy = data.join("help.html");
+        std::fs::copy(page, &copy).ok()?;
+        Some(copy)
+    });
+    page.unwrap_or_else(|| {
         "https://github.com/Nautic-Administration-Tools/spyglass-capture/blob/main/docs/user-guide.md"
             .into()
     })
@@ -205,6 +259,22 @@ mod tests {
             !dir.path().join("forced").exists(),
             "choosing must not create folders"
         );
+    }
+
+    #[test]
+    fn the_package_of_the_store_has_its_own_data_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let (program, local) = (dir.path().join("program"), dir.path().join("local"));
+        fs::create_dir_all(&program).unwrap();
+        assert_eq!(store_data(&program, &local), None);
+        fs::write(program.join(STORE_MARKER), "maker.Name_abc123\n").unwrap();
+        let expected = local.join("Packages/maker.Name_abc123/LocalState");
+        assert_eq!(store_data(&program, &local), Some(expected));
+        for bad in ["", "..\\..\\other", "a/b"] {
+            fs::write(program.join(STORE_MARKER), bad).unwrap();
+            assert_eq!(store_data(&program, &local), None, "{bad}");
+        }
+        assert!(!from_store());
     }
 
     #[test]

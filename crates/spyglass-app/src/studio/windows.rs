@@ -79,10 +79,15 @@ pub fn page(view: View) -> Box<dyn Page> {
     }
 }
 
+/// Every window says which version it is.
+pub fn window_title(title: &str) -> String {
+    format!("{title} {}", spyglass_core::release::label())
+}
+
 pub fn builder(page: &dyn Page, icon: Arc<IconData>) -> ViewportBuilder {
     let size = page.size();
     ViewportBuilder::default()
-        .with_title(page.title())
+        .with_title(window_title(&page.title()))
         .with_inner_size(size)
         // 900 x 600 pixels at 200%.
         .with_min_inner_size(vec2(size.x.min(450.0), size.y.min(300.0)))

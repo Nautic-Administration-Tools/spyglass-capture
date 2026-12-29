@@ -25,6 +25,8 @@ For VS Code, add this to `.vscode/mcp.json`, or use the command **MCP: Add Serve
 
 When you move Spyglass to another folder, add it again.
 
+**The version from the Microsoft Store:** other programs cannot start `spyglass-ai.exe` in the folder of the app. Use the short name `spyglass-ai.exe`, which Windows adds for you, or the path that **Copy the configuration** gives. Spyglass from the Store cannot change the settings of the Claude desktop app itself, so paste the configuration there.
+
 ## What each switch allows
 
 The switches are read again for every call, so turning one off works at once.

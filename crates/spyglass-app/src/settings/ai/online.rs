@@ -132,6 +132,10 @@ impl AiRows {
                 ("Add to the Claude app", "claude-desktop"),
                 ("Copy the configuration", "print"),
             ] {
+                // The program from the Store may not change the file of the Claude app.
+                if to == "claude-desktop" && spyglass_core::paths::from_store() {
+                    continue;
+                }
                 let button = Action::new(Icon::Plugin, label).show(ui);
                 if !button.clicked() {
                     continue;

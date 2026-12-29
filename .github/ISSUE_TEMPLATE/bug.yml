@@ -7,7 +7,7 @@ body:
       value: Hide names, addresses and other private details in pictures. For a security problem, use Security, Report a vulnerability instead.
   - type: input
     id: version
-    attributes: {label: Version, description: "In the Windows settings, under Apps, Installed apps", placeholder: 0.4.0-alpha}
+    attributes: {label: Version, description: "In the title of every window", placeholder: Beta 0.6.0}
     validations: {required: true}
   - type: input
     id: windows

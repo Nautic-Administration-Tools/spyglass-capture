@@ -150,6 +150,7 @@ pub struct App {
 /// Runs until the user quits. `argument` is a command name, `--background`, or nothing.
 pub fn start(argument: Option<&str>) -> Result<()> {
     let command = match argument {
+        None if spyglass_platform::started_at_sign_in() => None,
         None => Some(CommandId::OpenHome),
         Some(BACKGROUND) => None,
         Some(name) => match commands::by_name(name) {

@@ -134,7 +134,7 @@ impl Session {
     /// Keeps the menu of the file manager on the programs that run now, which an upgrade or a
     /// moved folder changes.
     pub fn use_explorer_menu(&mut self) {
-        if !self.settings.ai.explorer_menu {
+        if !self.settings.ai.explorer_menu || !spyglass_platform::explorer_menu::is_possible() {
             return;
         }
         let program = std::env::current_exe().map_err(|e| e.to_string());

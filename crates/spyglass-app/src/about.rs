@@ -9,6 +9,7 @@ use crate::{
     },
 };
 use eframe::egui::{self, vec2, CentralPanel, ScrollArea, Ui, Vec2};
+use spyglass_core::release;
 use spyglass_ui_model::{icons::Icon, studio::View};
 use std::sync::Arc;
 
@@ -23,7 +24,7 @@ const STORY: [&str; 3] = [
      the code again. It is very polite about it, and it sends the bill for every word.",
     "A screenshot takes you one second. Teaching a program to take it properly took a small \
      mountain of tokens, and the mountain is still growing.",
-    "Spyglass is free and stays free. If it saved you some time, a coffee keeps the captain \
+    "Spyglass is free while it is in beta. If it saved you some time, a coffee keeps the captain \
      awake and the robot fed. The robot does not drink coffee, but it enjoys the thought.",
 ];
 
@@ -81,8 +82,7 @@ impl Page for AboutPage {
         CentralPanel::default().frame(frame).show(ui, |ui| {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 controls::heading(ui, "Spyglass Capture");
-                let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
-                controls::muted(ui, version);
+                controls::muted(ui, release::label());
                 for part in STORY {
                     ui.add_space(8.0);
                     controls::text(ui, part);
@@ -129,8 +129,11 @@ mod tests {
     /// A release without news in the About page must not be made.
     #[test]
     fn the_news_tells_about_this_version() {
-        let version = env!("CARGO_PKG_VERSION").trim_end_matches("-alpha");
+        let version = release::number();
         assert!(CHANGES.contains(&format!("\n## {version}")), "{version}");
+        // The manual names the version too.
+        let guide = include_str!("../../../docs/user-guide.md");
+        assert!(guide.contains(&format!("version {}.", release::label())));
         assert_eq!(plain("- **A** [link](docs/a.md) `x`"), "- A link x");
     }
 }

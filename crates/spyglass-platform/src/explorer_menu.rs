@@ -5,6 +5,11 @@ use std::path::Path;
 /// Said where the menu is switched on.
 pub const WHERE: &str = "On Windows 11 it is under \"Show more options\".";
 
+/// The program from the Store cannot add this menu: Windows keeps its registry apart.
+pub fn is_possible() -> bool {
+    !spyglass_core::paths::from_store()
+}
+
 #[cfg(windows)]
 pub fn is_on() -> bool {
     crate::windows::explorer_menu::Menu::of_the_user().is_on()

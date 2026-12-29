@@ -18,6 +18,7 @@ pub mod naming;
 pub mod paths;
 pub mod recording;
 pub mod registry;
+pub mod release;
 pub mod settings;
 pub mod sound;
 pub mod tidy;

@@ -1,5 +1,7 @@
 # Turning on the signing of releases
 
+This is about the download from GitHub. The package for the Microsoft Store needs no certificate of ours: the Store signs it. See [store.md](store.md).
+
 For the maintainer. The release workflow can already sign, but it does so only when the repository variable `SIGNPATH_ORGANIZATION` exists. Without it, releases stay unsigned.
 
 ## Once, after SignPath Foundation accepts the project

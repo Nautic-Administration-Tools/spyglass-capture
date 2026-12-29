@@ -10,8 +10,8 @@ use windows::{
     Foundation::TypedEventHandler,
     Graphics::{
         Capture::{
-            Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
-            GraphicsCaptureSession,
+            Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureAccess,
+            GraphicsCaptureAccessKind, GraphicsCaptureItem, GraphicsCaptureSession,
         },
         DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
     },
@@ -196,6 +196,11 @@ impl Capture {
         let session = pool.CreateCaptureSession(&item)?;
         // Older versions of Windows do not know these two. They record with their defaults.
         let _ = session.SetIsCursorCaptureEnabled(cursor);
+        if spyglass_core::paths::from_store() {
+            // Windows asks this of a package. It is in the manifest, so nobody is asked.
+            let kind = GraphicsCaptureAccessKind::Borderless;
+            let _ = GraphicsCaptureAccess::RequestAccessAsync(kind).and_then(|work| work.join());
+        }
         let _ = session.SetIsBorderRequired(false);
         let latest = Arc::new(Mutex::new(None));
         let keep = latest.clone();

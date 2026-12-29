@@ -1,6 +1,13 @@
 # Changelog
 
-Spyglass Capture is in alpha. Every release can contain changes that break something.
+Spyglass Capture is in beta. It is free while it is in beta. A release can contain changes that break something.
+
+## 0.6.0 beta
+
+- **Beta:** Spyglass is out of alpha. The version is in every window title, in the window of Spyglass, the editor, the settings and the help.
+- **A package for the Microsoft Store.** It installs and updates through the Store. See the user guide for what differs.
+- **Report an AI result** in the settings, under **Text and AI**.
+- The manual was checked against the program and brought up to date.
 
 ## 0.5.0 alpha
 

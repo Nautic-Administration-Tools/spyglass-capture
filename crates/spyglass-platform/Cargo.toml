@@ -12,6 +12,7 @@ recording = [
     "windows/Graphics_Capture",
     "windows/Graphics_DirectX",
     "windows/Graphics_DirectX_Direct3D11",
+    "windows/Security_Authorization_AppCapabilityAccess",
     "windows/Win32_Graphics_Direct3D",
     "windows/Win32_Graphics_Direct3D11",
     "windows/Win32_Graphics_Dxgi",
@@ -61,6 +62,8 @@ image.workspace = true
 # `implement` in recycle_bin.rs names this crate, which `windows` brings anyway.
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+    "ApplicationModel",
+    "ApplicationModel_Activation",
     "Foundation",
     "Foundation_Collections",
     "Globalization",

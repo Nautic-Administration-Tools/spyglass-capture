@@ -85,7 +85,7 @@ pub fn problem_text(binding: &Binding, snipping_tool_has_key: bool) -> (String, 
         .unwrap_or_default()
         .replace(&binding.keys, &key);
     let body = if snipping_tool_has_key {
-        "Windows uses it to open Snipping Tool. Spyglass can turn that off in your Windows \
+        "Windows uses it to open Snipping Tool. That can be turned off in your Windows \
          settings. You may have to sign out once."
             .to_owned()
     } else {

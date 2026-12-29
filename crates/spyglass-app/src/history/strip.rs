@@ -277,6 +277,10 @@ impl HistoryPage {
                 controls::choices(ui, "Show", &mut show, &Show::ALL);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     hide(ui, &mut picked);
+                    // In a narrow window only the title bar says it.
+                    if ui.available_width() > 80.0 {
+                        controls::muted(ui, spyglass_core::release::label());
+                    }
                 });
             });
             if searched {
