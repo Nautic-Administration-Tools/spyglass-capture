@@ -252,6 +252,8 @@ fn cancel_keeps_the_settings_and_starts_nothing() {
     assert!(s.flow.is_idle() && s.recorder.is_none());
     assert_eq!(std::fs::read(&file).unwrap(), before);
 
+    // A folder of its own: the first program can still be ending, and Windows then locks its file.
+    let folder = tempfile::tempdir().unwrap();
     let mut s = asking(folder.path(), "exit /b 3");
     assert!(matches!(s.run(CommandId::Quit)[..], [Task::Quit]));
 }
