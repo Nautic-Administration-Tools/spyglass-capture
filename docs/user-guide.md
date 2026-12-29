@@ -2,23 +2,25 @@
 
 **This guide is for version Beta 0.6.0.** You see your own version in the title of every window, in the window of Spyglass, in the editor and at the bottom of the settings.
 
-**Spyglass is in beta, and free while it is in beta.** Things can still change or go wrong. Keep your current capture program installed until you trust this one. Close it while you try Spyglass, because two programs cannot use the same key.
+**Spyglass is in beta.** The app from the Microsoft Store is free while it is in beta, and will cost money afterwards. Things can still change or go wrong. Keep your current capture program installed until you trust this one. Close it while you try Spyglass, because two programs cannot use the same key.
 
 ## Start
 
-**From the Microsoft Store:** choose **Install**, and start **Spyglass Capture** from the Start menu. Windows keeps it up to date. See [The version from the Microsoft Store](#the-version-from-the-microsoft-store) for what differs.
+Spyglass is coming to the Microsoft Store. The ready-made app comes only from there. You can also build Spyglass yourself from the [source code](https://github.com/Nautic-Administration-Tools/spyglass-capture#build-it-yourself).
 
-**With the installer from GitHub:**
+**From the Microsoft Store:** when it is there for you, choose **Install**, and start **Spyglass Capture** from the Start menu. Windows keeps it up to date. See [The version from the Microsoft Store](#the-version-from-the-microsoft-store) for what differs.
 
-1. Run `Spyglass-Capture-Setup.exe`. It installs for your account only. Windows may warn about an unknown publisher, because this version is not signed.
+**Built yourself:** start `spyglass.exe` in the folder that you built, `dist\Spyglass-Capture-<version>-Windows`. Settings and history stay in that folder. Windows may warn about an unknown publisher, because a program that you build yourself is not signed.
+
+**With the installer that you built:**
+
+1. Run `Spyglass-Capture-Setup.exe` from `dist\release`. It installs for your account only. It is not signed either, so Windows may give the same warning.
 2. Choose whether Spyglass should start when Windows starts.
-3. Start **Spyglass Capture** from the Start menu, in the folder **Nautic Administration Tools**. A spyglass icon appears in the tray, next to the clock. Click it to open the window of Spyglass.
+3. Start **Spyglass Capture** from the Start menu, in the folder **Nautic Administration Tools**.
 
-The first time, this window shows your key and a button to try it.
+A spyglass icon appears in the tray, next to the clock. Click it to open the window of Spyglass. The first time, this window shows your key and a button to try it.
 
 ![The window of Spyglass with every way to capture, Help and Buy me a coffee](../screenshots/help/home.png)
-
-**Without installing:** unzip the portable copy to a folder of your own, for example `Documents\Spyglass`, and start `spyglass.exe`.
 
 To change the start with Windows later, right-click the tray icon and choose **Start with Windows**, or use the first switch in **Settings**. It then waits in the tray, without a window.
 
@@ -384,18 +386,20 @@ Right-click the tray icon and choose **Open log folder**. Send the files with yo
 
 **Coffee** in the editor opens a page about Spyglass, with what is new in your version.
 
-Spyglass is free while it is in beta. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
+The app from the Microsoft Store is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The source code stays open, and you may build Spyglass yourself.
+
+A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
 
 ## The version from the Microsoft Store
 
-It is the same program. Windows keeps programs from the Store more apart from the rest, so a few things differ:
+It is the same program as the one you build yourself. Windows keeps programs from the Store more apart from the rest, so a few things differ:
 
 - **Updates** come through the Store.
 - **The menu in Explorer** is not there. Open a file in Spyglass instead, or use folder rules.
 - **Print Screen:** when Snipping Tool has the key, Spyglass opens the right page of the Windows settings and you switch it off there.
 - **Start with Windows:** when you switched it off in Task Manager or in the Windows settings under **Apps**, **Startup**, turn it on there again.
 - **The Claude app:** choose **Copy the configuration** and paste it into the settings of Claude.
-- **Your settings and history** are in the data folder of the app. They start empty, also when you used the version from GitHub before. **An uninstall deletes them, together with the downloaded models.** Your captures in `Pictures\Spyglass` stay.
+- **Your settings and history** are in the data folder of the app. They start empty, also when you used Spyglass from another place before. **An uninstall deletes them, together with the downloaded models.** Your captures in `Pictures\Spyglass` stay.
 
 Do not run both versions at the same time. They would want the same keys.
 
@@ -420,7 +424,7 @@ Descriptions, tags, names and careful reading are made by AI and can be wrong. C
 
 **Installed with the installer:** choose **Uninstall** in the Windows settings, under **Apps**, **Installed apps**. Your settings and history stay in `%LOCALAPPDATA%\Spyglass Capture`. Delete that folder yourself if you do not need them.
 
-**Portable copy:**
+**The folder that you built, or an older portable copy:**
 
 1. Right-click the tray icon. Turn off **Start with Windows** if it is on, then choose **Quit**.
 2. Delete the folder of Spyglass. Your settings and history are in it, in `spyglass-data`.

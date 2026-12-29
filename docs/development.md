@@ -1,6 +1,6 @@
 # Development
 
-Needs Rust 1.99 or later with the MSVC build tools on Windows.
+Needs Rust 1.99 or later with the MSVC build tools on Windows. The packaging also needs PowerShell 7 and Python 3. Run `cargo fetch --locked` once before it, because the list of licences reads every library without the internet.
 
 ```powershell
 cargo run -p spyglass-resident   # tray program
@@ -25,7 +25,7 @@ Build the resident for a release with `cargo build --profile small -p spyglass-r
 
 The packaging downloads Inno Setup once, checks its checksum and keeps it in `target`. The installer asks the program itself to quit and to change the start with Windows: `spyglass --installer quit | start-on | start-off | remove`. See `crates/spyglass-resident/src/setup.rs`. Without windows: `Spyglass-Capture-Setup.exe /VERYSILENT /STARTUP=yes` or `no`.
 
-**Release:** change the version in `Cargo.toml` and the changelog, push, then push the tag `v` plus the version. GitHub tests, builds and publishes a prerelease. **Actions**, **Release**, **Run workflow** does the same without publishing. [Signing](signing-setup.md) is prepared, but not turned on.
+**A new version:** change the version in `Cargo.toml` and the changelog, and push. The app is published through the Microsoft Store only, see [The Microsoft Store](store.md). GitHub holds the source code, and no tag publishes anything there. A program or installer that you build yourself is not signed.
 
 `reference/ShareX` is a study copy of a GPL-3.0 project. It is not part of the build or the packages. See Licence and sources in [AGENTS.md](../AGENTS.md).
 

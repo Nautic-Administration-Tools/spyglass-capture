@@ -1,11 +1,12 @@
 # Changelog
 
-Spyglass Capture is in beta. It is free while it is in beta. A release can contain changes that break something.
+Spyglass Capture is in beta. The app from the Microsoft Store is free while it is in beta. A release can contain changes that break something.
 
 ## 0.6.0 beta
 
 - **Beta:** Spyglass is out of alpha. The version is in every window title, in the window of Spyglass, the editor, the settings and the help.
-- **A package for the Microsoft Store.** It installs and updates through the Store. See the user guide for what differs.
+- **Coming to the Microsoft Store.** The ready-made app comes only from there, and updates by itself. It is free while it is in beta and will cost money afterwards. See the user guide for what differs.
+- **GitHub holds the source code only**, without installers or zip files. You can still build Spyglass yourself, and use, change and share it under the GNU General Public License.
 - **Report an AI result** in the settings, under **Text and AI**.
 - The manual was checked against the program and brought up to date.
 

@@ -1,24 +1,12 @@
-# Code signing policy
+# Signing and privacy
 
-**The version from the Microsoft Store is signed by Microsoft. The releases on GitHub are not signed yet.** We are preparing an application to [SignPath Foundation](https://signpath.org/), which signs open-source programs for free. This page describes how signing works once they accept the project. Until then, compare your download with `SHA256SUMS.txt` of the release.
+**The ready-made Spyglass Capture comes only from the Microsoft Store, and Microsoft signs it.** The Store version is not public yet. GitHub holds only the source code.
 
-After that, signed releases use: free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Windows then shows "SignPath Foundation" as the publisher.
+## What is signed
 
-## What gets signed
-
-- Our own programs: `spyglass.exe`, `spyglass-studio.exe`, `spyglass-recorder.exe` and `spyglass-plugin-worker.exe`
-- The installer: `Spyglass-Capture-Setup.exe`
-
-[GitHub Actions](../.github/workflows/release.yml) builds every release from the public source code in this repository. A file made on somebody's own computer is never signed. The uninstaller that the installer writes is not signed.
-
-## Who does what
-
-| Role | Who |
-|---|---|
-| Committers and reviewers | [mimo-code](https://github.com/mimo-code) |
-| Approvers | [mimo-code](https://github.com/mimo-code) |
-
-A committer reviews every change from somebody else before it is merged. An approver looks at every release and approves its signing by hand. Everybody with one of these roles must use multi-factor authentication for GitHub and SignPath.
+- **From the Microsoft Store:** Microsoft checks the package and signs it. Windows refuses a package that was changed after that.
+- **What you build yourself:** it is not signed. Windows can warn about an unknown publisher, and a computer of your work can refuse it.
+- **From anywhere else:** we offer no other ready-made version. The [licence](../LICENSE) lets anybody build and share Spyglass, but we have not checked those files.
 
 ## Privacy policy
 
@@ -38,8 +26,12 @@ Questions about privacy: open an [issue](https://github.com/Nautic-Administratio
 
 ## Changes to your computer
 
-The installer works for your own account and needs no administrator rights. It asks before it lets Spyglass start with Windows. Remove Spyglass in the Windows settings under **Apps**, **Installed apps**. Your captures, settings and history stay until you delete them.
+**The version from the Microsoft Store** installs for your own account. It starts with Windows only after you turn that on. When you remove it, Windows also deletes its settings, history and downloaded models. Your captures stay in your capture folder.
+
+**An installer that you build yourself** also works for your own account and needs no administrator rights. It asks before it lets Spyglass start with Windows. When you remove Spyglass, your captures, settings and history stay until you delete them. Downloaded models are deleted.
+
+Remove either version in the Windows settings under **Apps**, **Installed apps**.
 
 ## Report a problem
 
-Does a signed file look wrong, or does it do something this page does not describe? [Report it in private](../SECURITY.md). You can also write to SignPath at support@signpath.io.
+Does the version from the Store look wrong, or does Spyglass do something this page does not describe? [Report it in private](../SECURITY.md).

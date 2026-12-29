@@ -4,6 +4,13 @@
 
 **Version 0.6.0-beta, built on 29 December 2026, not released on GitHub.** The owner decided: Spyglass is now in beta, and free while it is in beta. The version shows in every window title, the window of Spyglass, the editor, the settings and the help. The user guide was compared with the commands, settings, tools and effects in the code, and what was missing was added.
 
+**The Store is the only place for the ready-made app, decided on 29 December 2026.** GitHub has the source code and nothing that is built. Spyglass is free in the Store while it is in beta, and paid afterwards; the price is not decided. The licence stays GPL-3.0, so everybody may build Spyglass, and may also share or sell what they built. What was done for this:
+
+- The releases 0.4.0, 0.4.1 and 0.5.0 on GitHub are hidden: they are drafts now, which only the maintainers see. Their tags stay, because they mark source code.
+- The release workflow and everything for signing through SignPath are removed. `docs/code-signing.md` keeps its name, because Partner Center links to its privacy policy.
+- `scripts/package.ps1` still makes an installer and a portable zip, for whoever builds Spyglass. They are never uploaded.
+- Open: built files of old workflow runs are still under **Actions** on GitHub until they are deleted or expire. Intune cannot install paid apps from the Store, see [store.md](store.md#intune).
+
 **The Microsoft Store.** The name "Spyglass Capture" is reserved (ID `9PJJ0XS1B1SF`, publisher "mimo code"). [store.md](store.md) has the steps and all texts, `scripts/store.ps1` makes the package and `scripts/store-pictures.py` the pictures. The draft in Partner Center is for a private audience and waits for **Publish now**.
 
 **The package was never installed or started.** The owner chose to test it as the version from the Store. Look at these first, because Windows treats a package differently: the data folder in `Packages\...\LocalState`, starting with Windows without a window, help in the browser, a video without a yellow border, the microphone and webcam, `spyglass-ai.exe` for assistants, downloading and running the models, and Print Screen when Snipping Tool has the key.
@@ -30,9 +37,9 @@ The guide has pictures now. `scripts/screenshots.ps1` draws them with made-up co
 
 **Added just before the release:** a tip link to https://ko-fi.com/mimocode in the settings, the README and `.github/FUNDING.yml`; a **Settings** button in the editor; and **Read the captures I already have** under **Text and AI**, which queues the unread files of the capture folder as background work on this computer only. Tested offscreen, not tried live. Videos get a transcript only, no description or tags.
 
-**Signing and the Microsoft Store, decided on 26 December 2026:** the maintainer is a private person in the Netherlands, so Azure Artifact Signing is not possible. The plan is SignPath Foundation for the download from GitHub (the application is not sent yet), and an MSIX package for the Store, which Microsoft signs. The MSIX package does not exist yet and needs the Product identity values from Partner Center.
+**Signing and the Microsoft Store, decided on 26 December 2026:** the maintainer is a private person in the Netherlands, so Azure Artifact Signing is not possible. The plan of that day was SignPath Foundation for the download from GitHub, and an MSIX package for the Store, which Microsoft signs. The part about SignPath was dropped on 29 December 2026.
 
-Version 0.4.0-alpha is the first public release, at https://github.com/Nautic-Administration-Tools/spyglass-capture. It adds a Windows installer for one user, without administrator rights, that asks about starting with Windows. `scripts/package.ps1` makes it in `dist/release`, and pushing a version tag publishes it. The shipped programs no longer need the Visual C++ runtime and no longer hold the path of the build folder.
+Version 0.4.0-alpha is the first public release, at https://github.com/Nautic-Administration-Tools/spyglass-capture. It adds a Windows installer for one user, without administrator rights, that asks about starting with Windows. `scripts/package.ps1` makes it in `dist/release`. Until 29 December 2026, pushing a version tag published it. The shipped programs no longer need the Visual C++ runtime and no longer hold the path of the build folder.
 
 Release 0.3.1 made recording fast: videos on the graphics card with a setting to turn that off, a start right after the countdown, and an index written in place. Release 0.3.0 added audio recording of several sources at once, keys for the recordings, starting with Windows, and finished recordings that players can skip through. Release 0.2.0 brought the editor arranged like Snagit's and video.
 
@@ -68,7 +75,7 @@ Release 0.3.1 made recording fast: videos on the graphics card with a setting to
 
 ## Status
 
-Version 0.4.1-alpha is released and waits for its first live run. The release workflow can sign through SignPath, but that waits for their approval of the project: see `docs/signing-setup.md`.
+Version 0.6.0-beta is built and waits for its first live run and for the Microsoft Store.
 
 | Part | State |
 |---|---|
@@ -91,11 +98,12 @@ Version 0.4.1-alpha is released and waits for its first live run. The release wo
 
 | Date | Decision |
 |---|---|
+| 2026-12-29 | GitHub has only the source code: no releases and no built files. The ready-made app is only in the Microsoft Store, free while in beta and paid afterwards, to earn some money with it. Signing through SignPath is dropped. |
 | 2026-12-29 | Beta, and free while it is in beta. In the Microsoft Store, first for a private audience, and later also through Intune. |
 | 2026-12-26 | Transcripts, text and descriptions are made on this computer. Online reading with an own ChatGPT or Claude plan is a choice. Assistants can control Spyglass. Memory is freed when the work is done. |
 | 2026-12-24 | Windows first, Linux and macOS later. Plugins are required. |
 | 2026-12-24 | Licence: GPL-3.0. |
-| 2026-12-25 | Public alpha on GitHub under Nautic Administration Tools, with an installer for one user that asks about starting with Windows. |
+| 2026-12-25 | Public alpha on GitHub under Nautic Administration Tools, with an installer for one user that asks about starting with Windows. Replaced on 2026-12-29: source code only. |
 | 2026-12-25 | Recording must be as fast as possible. The graphics card makes videos, and a setting turns that off. |
 | 2026-12-25 | Audio recording of any sources at once is built in and not a plugin. Every recording can have a key. Spyglass can start with Windows, also from the tray. |
 | 2026-12-25 | Functions of ShareX, editor and look of Snagit. Always build when work is done. |

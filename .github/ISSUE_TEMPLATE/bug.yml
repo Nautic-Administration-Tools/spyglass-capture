@@ -9,6 +9,11 @@ body:
     id: version
     attributes: {label: Version, description: "In the title of every window", placeholder: Beta 0.6.0}
     validations: {required: true}
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where is your Spyglass from?
+      options: [Microsoft Store, Built it myself, An older download from GitHub]
   - type: input
     id: windows
     attributes: {label: Windows version, placeholder: Windows 11 25H2}

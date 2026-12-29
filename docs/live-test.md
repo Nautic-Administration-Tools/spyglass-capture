@@ -98,7 +98,7 @@ Use different scaling, for example 100% and 150%. Repeat with the primary monito
 
 ## Installer
 
-1. Run `Spyglass-Capture-Setup.exe` on a computer without developer tools. No question for an administrator appears.
+1. Build the installer with `pwsh scripts/package.ps1`. Run `dist\release\Spyglass-Capture-Setup.exe` on a computer without developer tools. No question for an administrator appears.
 2. Choose **Yes** for the start with Windows, sign out and in. Spyglass is in the tray and no window opens.
 3. Run the installer again while Spyglass is in the tray and the editor is open. Spyglass quits, the editor asks to close, and your settings are the same afterwards.
 4. Do the same during an audio recording. The recording is saved.

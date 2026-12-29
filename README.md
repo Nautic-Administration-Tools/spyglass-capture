@@ -10,7 +10,7 @@
 </p>
 
 > [!WARNING]
-> **This is beta software, and free while it is in beta.** Things can break or change between releases, and it has hardly been used on real computers yet. Keep your current capture program until you trust this one. Make a short test before you record something important.
+> **This is beta software.** Things can break or change between releases, and it has hardly been used on real computers yet. Keep your current capture program until you trust this one. Make a short test before you record something important.
 
 ![Choosing an area of the screen](screenshots/capture.png)
 
@@ -40,23 +40,36 @@ Read the [user guide](docs/user-guide.md). Spyglass has the same text as a page 
 
 The pictures show made-up content.
 
-## Install
+## Get Spyglass
 
 You need Windows 10 or 11, 64-bit.
 
-1. Download `Spyglass-Capture-Setup.exe` from [Releases](https://github.com/Nautic-Administration-Tools/spyglass-capture/releases).
-2. Run it. It installs for your account only and needs no administrator rights. It asks whether Spyglass should start when Windows starts.
-3. Press **Print Screen**, or start **Spyglass Capture** from the Start menu, in the folder **Nautic Administration Tools**.
+### Microsoft Store
 
-The programs are not signed yet, so Windows SmartScreen can warn about an unknown publisher. Compare the file with `SHA256SUMS.txt` of the release before you choose **More info → Run anyway**. On a computer of your work that choice can be missing. Then only your IT department can allow the file.
+Spyglass is coming to the Microsoft Store. The ready-made app comes only from there. It is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The Store keeps the app up to date by itself.
+
+### Build it yourself
+
+This page on GitHub holds the source code only, without ready-made programs. You may use, change, build and share Spyglass under its [license](#contributing-and-license).
+
+You need Git, [Rust](https://rustup.rs) 1.99 or later with the MSVC build tools, [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) and [Python 3](https://www.python.org).
 
 ```powershell
-Get-FileHash .\Spyglass-Capture-Setup.exe
+git clone https://github.com/Nautic-Administration-Tools/spyglass-capture.git
+cd spyglass-capture
+cargo fetch --locked
+pwsh scripts/package.ps1
 ```
 
-**Portable copy:** extract `Spyglass-Capture-Portable.zip` into a folder that you can write to and start `spyglass.exe`. Settings and history stay in that folder.
+Then start `dist\Spyglass-Capture-<version>-Windows\spyglass.exe` and press **Print Screen**. The script also makes an installer, in `dist\release`. It gets Inno Setup from the internet the first time. More is in [development](docs/development.md).
 
-**Where your data is:** captures are in `Pictures\Spyglass`. The installed program keeps settings and history in `%LOCALAPPDATA%\Spyglass Capture`. An update and an uninstall leave both alone. An uninstall does remove downloaded models.
+### Where your data is
+
+Captures are in `Pictures\Spyglass`. Settings and history depend on how you got Spyglass:
+
+- **Microsoft Store:** in the data folder of the app. An uninstall deletes them, but not your captures.
+- **The folder you built:** beside the program, in `spyglass-data`.
+- **The installer you built:** in `%LOCALAPPDATA%\Spyglass Capture`. An update and an uninstall leave them alone. An uninstall does remove the speech and vision models.
 
 The [user guide](docs/user-guide.md) explains the keys, the editor and recording.
 
@@ -81,9 +94,9 @@ Teams and other programs do not tell the others that Spyglass records. Tell them
 
 Spyglass sends no usage data and does not look for updates. Nothing leaves your computer until you choose Share, turn on an online service or connect an AI assistant. Transcripts, text and descriptions are made on your computer. The models for that are downloaded only after you agree.
 
-## Code signing policy
+## Signing
 
-The releases are not signed yet. We are preparing an application to SignPath Foundation for that. The [code signing policy](docs/code-signing.md) says what will be signed, who approves it and how the program treats your data.
+Microsoft signs the app from the Microsoft Store. A program that you build yourself is not signed. The page on [signing and privacy](docs/code-signing.md) says more, also about how Spyglass treats your data.
 
 ## Other platforms
 
@@ -91,7 +104,7 @@ Spyglass is written in Rust. Everything that uses Windows itself is in one part,
 
 ## Support
 
-Spyglass is free while it is in beta. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
+The app from the Microsoft Store is free while it is in beta, and will cost money afterwards. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
 
 ## Contributing and license
 
