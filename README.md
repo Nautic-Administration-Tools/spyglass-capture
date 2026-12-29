@@ -46,7 +46,7 @@ You need Windows 10 or 11, 64-bit.
 
 ### Microsoft Store
 
-Get Spyglass from the [Microsoft Store](https://apps.microsoft.com/detail/9PJJ0XS1B1SF). The ready-made app comes only from there. It is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The Store keeps the app up to date by itself.
+Get Spyglass from the [Microsoft Store](https://apps.microsoft.com/detail/9PJJ0XS1B1SF). The ready-made app comes only from there. It is free while it is in beta. The Store keeps the app up to date by itself.
 
 ### Build it yourself
 
@@ -104,7 +104,7 @@ Spyglass is written in Rust. Everything that uses Windows itself is in one part,
 
 ## Support
 
-The app from the Microsoft Store is free while it is in beta, and will cost money afterwards. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
+The app from the Microsoft Store is free while it is in beta. A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You get nothing extra for it.
 
 ## Contributing and license
 

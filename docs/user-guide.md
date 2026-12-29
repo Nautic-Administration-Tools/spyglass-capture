@@ -2,7 +2,7 @@
 
 **This guide is for version Beta 0.6.0.** You see your own version in the title of every window, in the window of Spyglass, in the editor and at the bottom of the settings.
 
-**Spyglass is in beta.** The app from the Microsoft Store is free while it is in beta, and will cost money afterwards. Things can still change or go wrong. Keep your current capture program installed until you trust this one. Close it while you try Spyglass, because two programs cannot use the same key.
+**Spyglass is in beta.** The app from the Microsoft Store is free while it is in beta. Things can still change or go wrong. Keep your current capture program installed until you trust this one. Close it while you try Spyglass, because two programs cannot use the same key.
 
 ## Start
 
@@ -386,7 +386,7 @@ Right-click the tray icon and choose **Open log folder**. Send the files with yo
 
 **Coffee** in the editor opens a page about Spyglass, with what is new in your version.
 
-The app from the Microsoft Store is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The source code stays open, and you may build Spyglass yourself.
+The app from the Microsoft Store is free while it is in beta. The source code stays open, and you may build Spyglass yourself.
 
 A tip on [Ko-fi](https://ko-fi.com/mimocode) pays for time and costs. You find the same link at the bottom of **Settings**. You get nothing extra for it.
 
