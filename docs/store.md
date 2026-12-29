@@ -16,23 +16,13 @@ pwsh scripts/store.ps1     # the package, in dist\store
 
 ## Price
 
-Free while in beta, paid afterwards. The price is not decided.
+Free while in beta.
 
-Before the price goes above zero:
-
-1. **Check the account.** Microsoft says that an individual account is for work "not in relation to their business, trade, or profession", and that it [cannot be changed into a company account](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account). Ask the support of Partner Center whether this account may sell a paid app. In the Netherlands, ask the Belastingdienst or an adviser about income tax and VAT.
-2. **Fill in the payout and tax details** in Partner Center, under the account settings.
-3. **Ask support what happens to people who got it free.** The pages of Microsoft do not say it.
-4. **Choose a price and a trial** under **Pricing and availability**. A [trial](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/price-and-availability) can last 1, 7, 15 or 30 days or have no end. Microsoft names a [fee of 15%](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/why-distribute-through-store) for apps that are not games.
-5. **Change the texts** that say Spyglass is free while in beta: `about.rs` and `settings.rs` in `crates/spyglass-app/src`, `README.md`, `CHANGELOG.md`, `docs/user-guide.md` and the description below.
-
-The GPL allows selling. It also allows everybody to build Spyglass and to share or sell what they built. So people pay in the Store for the ready-made, signed app with its updates, and not for the right to use it. The source code of every version in the Store must be on GitHub: push the commit and a tag `v<version>` when you submit. A tag publishes nothing.
+The GPL allows everybody to build Spyglass and to share what they built. The source code of every version in the Store must be on GitHub: push the commit and a tag `v<version>` when you submit. A tag publishes nothing.
 
 ## Intune
 
-**Only while Spyglass is free.** When the app is public in the Store, add it in Intune under **Apps**, **Windows**, **Add**, **Microsoft Store app (new)**, and search for "Spyglass Capture" or the ID `9PJJ0XS1B1SF`. Choose **User** as the install behavior. Updates come by themselves.
-
-Intune [does not support paid apps](https://learn.microsoft.com/en-us/intune/app-management/deployment/add-microsoft-store) from the Store. After the beta, a company can add the installer that `scripts/package.ps1` makes as a Win32 app, with `Spyglass-Capture-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /STARTUP=yes` in the user context. That file is not signed, so a company that blocks unsigned programs must sign it with its own certificate.
+When the app is public in the Store, add it in Intune under **Apps**, **Windows**, **Add**, **Microsoft Store app (new)**, and search for "Spyglass Capture" or the ID `9PJJ0XS1B1SF`. Choose **User** as the install behavior. Updates come by themselves.
 
 ## The page in the Store
 

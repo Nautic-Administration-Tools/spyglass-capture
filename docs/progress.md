@@ -4,12 +4,12 @@
 
 **Version 0.6.0-beta, built on 29 December 2026, not released on GitHub.** The owner decided: Spyglass is now in beta, and free while it is in beta. The version shows in every window title, the window of Spyglass, the editor, the settings and the help. The user guide was compared with the commands, settings, tools and effects in the code, and what was missing was added.
 
-**The Store is the only place for the ready-made app, decided on 29 December 2026.** GitHub has the source code and nothing that is built. Spyglass is free in the Store while it is in beta, and paid afterwards; the price is not decided. The licence stays GPL-3.0, so everybody may build Spyglass, and may also share or sell what they built. What was done for this:
+**The Store is the only place for the ready-made app, decided on 29 December 2026.** GitHub has the source code and nothing that is built. Spyglass is free in the Store while it is in beta. The licence stays GPL-3.0, so everybody may build Spyglass, and may also share or sell what they built. What was done for this:
 
 - The releases 0.4.0, 0.4.1 and 0.5.0 on GitHub are hidden: they are drafts now, which only the maintainers see. Their tags stay, because they mark source code.
 - The release workflow and everything for signing through SignPath are removed. `docs/code-signing.md` keeps its name, because Partner Center links to its privacy policy.
 - `scripts/package.ps1` still makes an installer and a portable zip, for whoever builds Spyglass. They are never uploaded.
-- Open: built files of old workflow runs are still under **Actions** on GitHub until they are deleted or expire. Intune cannot install paid apps from the Store, see [store.md](store.md#intune).
+- Open: built files of old workflow runs are still under **Actions** on GitHub until they are deleted or expire.
 
 **The Microsoft Store.** The name "Spyglass Capture" is reserved (ID `9PJJ0XS1B1SF`, publisher "mimo code"). [store.md](store.md) has the steps and all texts, `scripts/store.ps1` makes the package and `scripts/store-pictures.py` the pictures. Version 1.6.0.0 passed certification on 29 December 2026 and was published for a private audience. The owner asked on the same day to publish it for everybody: submission 2, with the same package and a new description.
 
@@ -98,7 +98,7 @@ Version 0.6.0-beta is built and waits for its first live run and for the Microso
 
 | Date | Decision |
 |---|---|
-| 2026-12-29 | GitHub has only the source code: no releases and no built files. The ready-made app is only in the Microsoft Store, free while in beta and paid afterwards, to earn some money with it. Signing through SignPath is dropped. |
+| 2026-12-29 | GitHub has only the source code: no releases and no built files. The ready-made app is only in the Microsoft Store, free while in beta. Signing through SignPath is dropped. |
 | 2026-12-29 | In the Microsoft Store for everybody, on the day of the first private version. |
 | 2026-12-29 | Beta, and free while it is in beta. In the Microsoft Store, first for a private audience, and later also through Intune. |
 | 2026-12-26 | Transcripts, text and descriptions are made on this computer. Online reading with an own ChatGPT or Claude plan is a choice. Assistants can control Spyglass. Memory is freed when the work is done. |

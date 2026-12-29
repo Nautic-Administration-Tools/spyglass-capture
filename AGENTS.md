@@ -12,7 +12,7 @@ Build an independent, user-friendly Rust successor to ShareX: its power without 
 - **Plugins are a first-class feature.** Built-in effects and destinations use the same registry as plugins. See [docs/plugins.md](docs/plugins.md).
 - **Private by default.** Nothing leaves the computer without a clear action. No capture or edit is lost.
 - **Functions of ShareX, editor of Snagit.** The owner asked for this on 25 December 2026. The order and what is left out are in [docs/roadmap.md](docs/roadmap.md).
-- **Source on GitHub, app in the Store.** The owner decided this on 29 December 2026. The ready-made app comes only from the Microsoft Store, free while in beta and paid afterwards. Anybody may still build, change and share Spyglass under the GPL.
+- **Source on GitHub, app in the Store.** The owner decided this on 29 December 2026. The ready-made app comes only from the Microsoft Store, free while in beta. Anybody may still build, change and share Spyglass under the GPL.
 
 ## Licence and sources
 
