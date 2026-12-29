@@ -175,7 +175,7 @@ begin
     Ask(ExpandConstant('{app}'), 'remove');
     StopWork(ExpandConstant('{app}'));
     { Downloaded programs and models: gigabytes that can be downloaded again. }
-    DelTree(ExpandConstant('{localappdata}\{#Name}\ai\engines'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\{#Name}\data\ai\engines'), True, True, True);
   end;
   if Step = usPostUninstall then
     SuppressibleMsgBox('{#Name} is removed. Your captures are still in the folder Spyglass in your pictures.' + #13#10#13#10 +

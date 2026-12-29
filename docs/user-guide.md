@@ -6,9 +6,9 @@
 
 ## Start
 
-Spyglass is coming to the Microsoft Store. The ready-made app comes only from there. You can also build Spyglass yourself from the [source code](https://github.com/Nautic-Administration-Tools/spyglass-capture#build-it-yourself).
+Get Spyglass from the [Microsoft Store](https://apps.microsoft.com/detail/9PJJ0XS1B1SF). The ready-made app comes only from there. You can also build Spyglass yourself from the [source code](https://github.com/Nautic-Administration-Tools/spyglass-capture#build-it-yourself).
 
-**From the Microsoft Store:** when it is there for you, choose **Install**, and start **Spyglass Capture** from the Start menu. Windows keeps it up to date. See [The version from the Microsoft Store](#the-version-from-the-microsoft-store) for what differs.
+**From the Microsoft Store:** choose **Install**, and start **Spyglass Capture** from the Start menu. Windows keeps it up to date. See [The version from the Microsoft Store](#the-version-from-the-microsoft-store) for what differs.
 
 **Built yourself:** start `spyglass.exe` in the folder that you built, `dist\Spyglass-Capture-<version>-Windows`. Settings and history stay in that folder. Windows may warn about an unknown publisher, because a program that you build yourself is not signed.
 
@@ -399,9 +399,30 @@ It is the same program as the one you build yourself. Windows keeps programs fro
 - **Print Screen:** when Snipping Tool has the key, Spyglass opens the right page of the Windows settings and you switch it off there.
 - **Start with Windows:** when you switched it off in Task Manager or in the Windows settings under **Apps**, **Startup**, turn it on there again.
 - **The Claude app:** choose **Copy the configuration** and paste it into the settings of Claude.
-- **Your settings and history** are in the data folder of the app. They start empty, also when you used Spyglass from another place before. **An uninstall deletes them, together with the downloaded models.** Your captures in `Pictures\Spyglass` stay.
+- **Your settings and history** are in the data folder of the app. They start empty, also when you used Spyglass from another place before. See [Take your settings and history with you](#take-your-settings-and-history-with-you). **An uninstall deletes them, together with the downloaded models.** Your captures in `Pictures\Spyglass` stay.
 
 Do not run both versions at the same time. They would want the same keys.
+
+### Take your settings and history with you
+
+This is for a Spyglass that you installed with the installer. It copies your settings, history, voices and downloaded models to the version from the Store.
+
+1. Install Spyglass from the Store, but do not start it yet. The copy replaces the settings and history that are already there.
+2. Quit the old version from the menu of its icon next to the clock, and close its windows.
+3. Run this in PowerShell:
+
+   ```powershell
+   $old = "$env:LOCALAPPDATA\Spyglass Capture\data"
+   $app = Get-AppxPackage mimocode.SpyglassCapture
+   if (-not $app) { Write-Warning "The version from the Store is not installed yet" }
+   elseif (Get-Process spyglass* -ErrorAction SilentlyContinue) { Write-Warning "Quit Spyglass first" }
+   else { robocopy $old "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalState" /E /XF *.lock *.contact }
+   ```
+
+4. Start the version from the Store and check your history and voices.
+5. Uninstall the old version. Keep the old folder until you are sure that everything is there.
+
+For a folder that you built or a portable copy, use its `spyglass-data` folder as `$old`. Turn on **Start with Windows** again, and connect AI assistants again.
 
 ## Wrong or harmful AI results
 

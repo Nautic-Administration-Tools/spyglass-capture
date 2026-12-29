@@ -50,7 +50,8 @@ Intune [does not support paid apps](https://learn.microsoft.com/en-us/intune/app
 
 ### Description
 
-> Beta version: Spyglass Capture is free while it is in beta. After the beta it will be a paid app. Things can still change or go wrong, so keep your current capture program until you trust this one.
+> Beta version: Spyglass Capture is free while it is in beta. Buy me a coffee if you really like it.
+> Things can still change or go wrong, so keep your current capture program until you trust this one.
 >
 > Capturing, editing and recording work without anything extra. Transcripts, careful reading and descriptions need parts from other makers (speech and vision models and the programs that run them, 33 MB to 3 GB each). Spyglass shows the name, size and licence, and downloads them only after you agree. Descriptions, tags and names are made by generative AI and can be wrong.
 >

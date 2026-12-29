@@ -11,9 +11,9 @@
 - `scripts/package.ps1` still makes an installer and a portable zip, for whoever builds Spyglass. They are never uploaded.
 - Open: built files of old workflow runs are still under **Actions** on GitHub until they are deleted or expire. Intune cannot install paid apps from the Store, see [store.md](store.md#intune).
 
-**The Microsoft Store.** The name "Spyglass Capture" is reserved (ID `9PJJ0XS1B1SF`, publisher "mimo code"). [store.md](store.md) has the steps and all texts, `scripts/store.ps1` makes the package and `scripts/store-pictures.py` the pictures. The draft in Partner Center is for a private audience and waits for **Publish now**.
+**The Microsoft Store.** The name "Spyglass Capture" is reserved (ID `9PJJ0XS1B1SF`, publisher "mimo code"). [store.md](store.md) has the steps and all texts, `scripts/store.ps1` makes the package and `scripts/store-pictures.py` the pictures. Version 1.6.0.0 passed certification on 29 December 2026 and was published for a private audience. The owner asked on the same day to publish it for everybody: submission 2, with the same package and a new description.
 
-**The package was never installed or started.** The owner chose to test it as the version from the Store. Look at these first, because Windows treats a package differently: the data folder in `Packages\...\LocalState`, starting with Windows without a window, help in the browser, a video without a yellow border, the microphone and webcam, `spyglass-ai.exe` for assistants, downloading and running the models, and Print Screen when Snipping Tool has the key.
+**The owner uses the version from the Store since 29 December 2026.** The data folder of the installed 0.5.0 was copied to it, and the history and voices were there. The rest was not reported yet. Look at these first, because Windows treats a package differently: the data folder in `Packages\...\LocalState`, starting with Windows without a window, help in the browser, a video without a yellow border, the microphone and webcam, `spyglass-ai.exe` for assistants, downloading and running the models, and Print Screen when Snipping Tool has the key.
 
 All tests pass except `the_dialog_gives_the_path_or_nothing`, see below. `saving_waits_for_the_turn_of_another_program_but_not_long` failed once while four test programs ran side by side and passed 6 times alone.
 
@@ -99,6 +99,7 @@ Version 0.6.0-beta is built and waits for its first live run and for the Microso
 | Date | Decision |
 |---|---|
 | 2026-12-29 | GitHub has only the source code: no releases and no built files. The ready-made app is only in the Microsoft Store, free while in beta and paid afterwards, to earn some money with it. Signing through SignPath is dropped. |
+| 2026-12-29 | In the Microsoft Store for everybody, on the day of the first private version. |
 | 2026-12-29 | Beta, and free while it is in beta. In the Microsoft Store, first for a private audience, and later also through Intune. |
 | 2026-12-26 | Transcripts, text and descriptions are made on this computer. Online reading with an own ChatGPT or Claude plan is a choice. Assistants can control Spyglass. Memory is freed when the work is done. |
 | 2026-12-24 | Windows first, Linux and macOS later. Plugins are required. |

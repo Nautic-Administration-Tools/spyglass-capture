@@ -46,7 +46,7 @@ You need Windows 10 or 11, 64-bit.
 
 ### Microsoft Store
 
-Spyglass is coming to the Microsoft Store. The ready-made app comes only from there. It is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The Store keeps the app up to date by itself.
+Get Spyglass from the [Microsoft Store](https://apps.microsoft.com/detail/9PJJ0XS1B1SF). The ready-made app comes only from there. It is free while it is in beta. After the beta it will cost money, which pays for the work. The price is not decided yet. The Store keeps the app up to date by itself.
 
 ### Build it yourself
 
